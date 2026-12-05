@@ -1,19 +1,18 @@
-# Velvet 8 — 3D Pool
+# Velvet 8 — Full-screen 3D Pool
 
-A responsive, self-contained pool game for the Tonny Web Dev arcade. Built with plain HTML, CSS, JavaScript, and Canvas—no libraries or frameworks.
+A mobile-first, full-screen landscape pool game built with plain JavaScript and raw WebGL—no libraries or frameworks. The 3D table, rails, pockets, balls, lighting, and perspective are rendered in WebGL.
 
 ## Play
 
-Open [`velvet-8.html`](./velvet-8.html), or visit the GitHub Pages project at:
+Open [`velvet-8.html`](./velvet-8.html), or visit [Velvet 8 on GitHub Pages](https://tonnydev2.github.io/Tonnywebdev/3D-Pool/velvet-8.html).
 
-`https://tonnydev2.github.io/Tonnywebdev/3D-Pool/velvet-8.html`
+On phones, rotate to landscape for the intended full-screen view. The game asks the browser to lock landscape orientation where supported; otherwise it shows a rotate-your-device prompt.
 
 ## Controls
 
-- Point at the table to aim; drag backward from the cue ball to set shot direction and power.
-- Adjust power with the slider, then press **Take shot** (or Space).
-- Select **VS Computer** or **2 Players** before starting a new rack.
-- After a scratch, tap an unoccupied place on the table to position the cue ball.
-- Press **R** or **New game** to rack again.
+- Drag from the cue ball to aim and set power; use the power slider and **Take shot** for precise control.
+- Choose **VS Computer** or **2 Players** before beginning a rack.
+- On a scratch, tap an unoccupied position on the felt to place the cue ball.
+- Press **R** or **New Rack** to start over.
 
-The game includes a perspective-rendered table, numbered solid and stripe balls, animated collisions and pockets, basic eight-ball turn and group rules, an AI opponent, sound effects, and responsive touch controls.
+Includes animated 3D ball collisions, pocketing, an opponent, solids/stripes assignment, turn changes, scratches, ball-in-hand, and 8-ball win conditions.
