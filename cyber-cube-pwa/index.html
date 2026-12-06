@@ -82,7 +82,7 @@ body{background:radial-gradient(circle at 50% 30%,var(--bg2),var(--bg1) 70%);col
 .step i{font-style:normal;width:12px;height:12px;border-radius:50%;border:1px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-size:8px}
 .step.done{color:#06101c;background:var(--a);border-color:var(--a);box-shadow:0 0 10px var(--ag)}
 .step.next{color:var(--fg);border-color:var(--b)}
-#stage{flex:1;min-height:180px;position:relative}
+#stage{flex:1;min-height:180px;position:relative;contain:strict;will-change:transform}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #toast{position:absolute;left:50%;top:8px;transform:translateX(-50%);padding:6px 14px;border:1px solid var(--a);border-radius:20px;background:rgba(5,8,20,.85);color:var(--a);font-size:11px;letter-spacing:.18em;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
 #toast.show{opacity:1}
@@ -400,20 +400,23 @@ function tone(fr,d,type,v,delay){
 }
 function buzz(p){if(SAVE.haptic&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}}
 
-/* ---- moves ---- */
-var lastFinish=0;
+/* ---- moves (Chrome-safe incremental tween) ---- */
 function start(mv){
   var set=cubies.filter(function(c){return c.P[mv.a]===mv.l});
   var base=SPEEDS[SAVE.speed]||250;
-  var now=performance.now();
-  var late=lastFinish?(now-lastFinish):0;
-  cur={mv:mv,set:set,t:now-Math.min(late,12),dur:mv.fast?base*0.45:base,Ra:I3};
+  cur={
+    mv:mv,
+    set:set,
+    t:0,                       // normalized 0→1, advanced incrementally
+    dur:Math.max(0.08,(mv.fast?base*0.45:base)/1000),
+    Ra:I3
+  };
   if(!mv.fast)tone(300+Math.random()*80,0.08,'triangle',0.05);
 }
 function finish(){
   var mv=cur.mv,Rr=rnd(rotM(mv.a,mv.d*Math.PI/2));
   cur.set.forEach(function(c){c.P=rv(mv3(Rr,c.P));c.M=rnd(mm3(Rr,c.M))});
-  cur=null;lastFinish=performance.now();
+  cur=null;
   if(mv.user){moves++;hud();if(playing&&!timing)timing=true;buzz(8)}
   updateTracker(!!(mv.user||mv.demo));
   if(playing&&mv.user&&solved())onWin();
@@ -613,7 +616,6 @@ function drawBG(){
     }
   }
 }
-/* -- new rounded-tile helper -- */
 function roundQuad(q,r){
   var c=[(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4];
   ctx.beginPath();
@@ -641,7 +643,6 @@ function drawParts(dt){
   });
   ctx.globalCompositeOperation='source-over';
 }
-/* -- new bloom underlay + tile renderer -- */
 function drawBloom(){
   var r=f*0.95;
   var g=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
@@ -669,18 +670,14 @@ function drawCube(){
   var gw=Math.max(2.5,f*0.020*3/N);
   faces.forEach(function(fc){
     var p=fc.pts;
-    /* outer plastic face */
     path(p);ctx.fillStyle=th.body;ctx.fill();ctx.strokeStyle=th.edge;ctx.lineWidth=1;ctx.stroke();
     if(fc.col<0)return;
-    /* inset tile quad */
     var mx=(p[0][0]+p[1][0]+p[2][0]+p[3][0])/4,my=(p[0][1]+p[1][1]+p[2][1]+p[3][1])/4,q=[];
     for(var j=0;j<4;j++)q.push([mx+(p[j][0]-mx)*0.74,my+(p[j][1]-my)*0.74]);
     var br=0.76+0.24*Math.max(0,dot(fc.nv,LV)),r=th.rgb[fc.col];
     var s='rgb('+Math.round(r[0]*br)+','+Math.round(r[1]*br)+','+Math.round(r[2]*br)+')';
-    /* tile body */
     roundQuad(q,gw*0.9);
     ctx.fillStyle=s;ctx.fill();
-    /* per-tile radial specular */
     var sg=ctx.createRadialGradient(
       q[0][0]*0.55+mx*0.45, q[0][1]*0.55+my*0.45, 0,
       mx,my, Math.max(8,gw*6)
@@ -689,7 +686,6 @@ function drawCube(){
     sg.addColorStop(0.35,'rgba(255,255,255,0.12)');
     sg.addColorStop(1,'rgba(255,255,255,0)');
     roundQuad(q,gw*0.9);ctx.fillStyle=sg;ctx.fill();
-    /* bright rim */
     roundQuad(q,gw*0.9);ctx.lineWidth=1.4;ctx.strokeStyle=rgba(r,0.75);ctx.stroke();
   });
 }
@@ -793,7 +789,7 @@ function go(name){
   Array.prototype.forEach.call(document.querySelectorAll('.page'),function(p){p.className='page'});
   $(name).className='page show';page=name;
   if(RENDER[name])RENDER[name]();
-  if(name==='play'){resize();vanim=null}
+  if(name==='play'){resize();vanim=null;last=performance.now()}
   closeModal();
 }
 function setDock(){
@@ -908,7 +904,10 @@ function applyTheme(i){
   var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',th.bg1);
   makeCube($('heroCube'),7);makeCube($('splashCube'),3);save();
 }
-document.addEventListener('visibilitychange',function(){if(document.hidden&&!busy()&&page==='play')saveGame()});
+document.addEventListener('visibilitychange',function(){
+  if(!document.hidden)last=performance.now();
+  if(document.hidden&&!busy()&&page==='play')saveGame();
+});
 window.addEventListener('pagehide',function(){if(!busy()&&page==='play')saveGame()});
 
 /* ================= loop ================= */
@@ -920,12 +919,13 @@ function tick(now){
   idle+=dt;
   if(stage.clientWidth!==W||stage.clientHeight!==H)resize();
   if(timing&&!document.hidden&&!modalOpen()){elapsed+=dt;$('tm').textContent=fmt(elapsed)}
-  /* chained moves: if a move just finished, start the next in the SAME frame */
   if(!cur&&queue.length)start(queue.shift());
   if(cur){
-    var p=Math.min(1,(now-cur.t)/cur.dur),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+    // Incremental normalized progress — immune to Chrome rAF throttling / coalesced frames.
+    cur.t=Math.min(1,cur.t + (dt>0? dt/cur.dur : 0.001));
+    var e=cur.t<.5?2*cur.t*cur.t:1-Math.pow(-2*cur.t+2,2)/2;
     cur.Ra=rotM(cur.mv.a,cur.mv.d*Math.PI/2*e);
-    if(p>=1){finish(); if(!cur&&queue.length)start(queue.shift());}
+    if(cur.t>=1){finish(); if(!cur&&queue.length)start(queue.shift());}
   }
   if(vanim){
     vanim.t=Math.min(1,vanim.t+dt/0.55);var q=vanim.t,ee=q<.5?2*q*q:1-Math.pow(-2*q+2,2)/2;
