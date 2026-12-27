@@ -7,9 +7,9 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, sans-serif; background: #0b0f1a; color: #e8ecf5; min-height: 100vh; overflow: hidden; }
-  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+  #stage { position: relative; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
   #ball {
-    position: absolute; width: 80px; height: 80px; border-radius: 50%;
+    position: absolute; left: 50%; top: 50%; width: 80px; height: 80px; border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, #6ee7ff, #2563eb);
     box-shadow: 0 0 40px #2563eb88; transform: translate(-50%, -50%);
     transition: background 0.2s; will-change: left, top;
@@ -28,11 +28,7 @@
     border-radius: 12px; transform: scaleX(-1); opacity: 0.75;
     border: 1px solid #1f2937; z-index: 10;
   }
-  #status {
-    position: absolute; bottom: 16px; left: 16px; font-size: 13px;
-    color: #9ca3af; z-index: 10; max-width: 60vw; line-height: 1.4;
-    word-break: break-word;
-  }
+  #status { font-size: 13px; color: #9ca3af; max-width: 70vw; word-break: break-word; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -42,10 +38,10 @@
     <div>Y: <b id="yVal">–</b></div>
     <div>Mouth: <b id="mouthVal">–</b></div>
     <div>Expression: <b id="exprVal">–</b></div>
+    <div id="status">Starting…</div>
   </div>
   <div id="ball"></div>
   <video id="video" autoplay playsinline muted></video>
-  <div id="status">Starting…</div>
 </div>
 
 <script type="module">
@@ -72,7 +68,7 @@ window.addEventListener("unhandledrejection", e => fail(e.reason?.message || Str
 const base = window.location.href.replace(/[^/]*$/, ""); // directory of this HTML
 const localLib   = base + "vision_bundle.mjs";
 const localModel = base + "face_landmarker.task";
-const localWasm  = base; // trailing slash required
+const localWasm  = base.slice(0, -1); // the library adds the slash
 
 // 1. Camera
 try {
@@ -121,11 +117,31 @@ try {
   setStatus("Preparing wasm fileset…");
   const fileset = await FilesetResolver.forVisionTasks(localWasm);
 
+  // Download the big files first, showing progress
+  async function download(url, label) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(label + " download: HTTP " + res.status);
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      setStatus(`Downloading ${label}: ${(got / 1e6).toFixed(1)} MB`);
+    }
+    return new Uint8Array(await new Blob(chunks).arrayBuffer());
+  }
+  const model = await download(localModel, "model (3.8 MB)");
+  const wasm = await download(fileset.wasmBinaryPath, "engine (9.4 MB)");
+  fileset.wasmBinaryPath = URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }));
+
   for (const delegate of ["GPU", "CPU"]) {
     try {
       setStatus(`Loading model (${delegate})…`);
       faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: localModel, delegate },
+        baseOptions: { modelAssetBuffer: model, delegate },
         outputFaceBlendshapes: true,
         runningMode: "VIDEO",
         numFaces: 1,
@@ -164,7 +180,7 @@ function loop() {
           const lm = results.faceLandmarks[0];
           const nose = lm[1];
 
-          const targetX = mapRange(nose.x, 0.25, 0.75, 0, window.innerWidth);
+          const targetX = mapRange(1 - nose.x, 0.25, 0.75, 0, window.innerWidth);
           const targetY = mapRange(nose.y, 0.25, 0.75, 0, window.innerHeight);
 
           smoothX += (targetX - smoothX) * 0.25;
