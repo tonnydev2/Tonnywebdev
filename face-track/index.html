@@ -137,7 +137,7 @@ try {
   const wasm = await download(fileset.wasmBinaryPath, "engine (9.4 MB)");
   fileset.wasmBinaryPath = URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }));
 
-  for (const delegate of ["GPU", "CPU"]) {
+  for (const delegate of ["CPU"]) {
     try {
       setStatus(`Loading model (${delegate})…`);
       faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
