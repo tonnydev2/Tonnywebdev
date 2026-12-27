@@ -62,8 +62,10 @@ h1{margin:0;font-size:26px} p{margin:0}
 <div id="menu" hidden><p id="purse"></p><h1 id="title"></h1><p id="msg"></p><button id="play">Play</button><button id="back">Menu</button></div>
 <div id="home"><div id="side"><p id="bank"></p><div id="shop"></div></div><h1 aria-label="Island archers"><span>Island</span><i></i><span class="g">archers</span></h1><div id="ladder"></div></div></div>
 <script>
-let x=document.getElementById('c').getContext('2d');
-const path = d => new Path2D(d);
+let x=document.getElementById('c').getContext('2d',{alpha:false});
+const paths=new Map();
+const path = d => { let q=paths.get(d); if(!q){ if(paths.size>800) paths.clear(); paths.set(d,q=new Path2D(d)); } return q; };
+const sprite=document.createElement('canvas'), back=document.createElement('canvas'); let spriteKey='', backKey='';
 const fill = (d, c) => { x.fillStyle = c; x.fill(path(d)); };
 const line = (d, c, w) => { x.strokeStyle = c; x.lineWidth = w; x.lineCap = x.lineJoin = 'round'; x.stroke(path(d)); };
 const grad = (x1,y1,x2,y2,a,b) => { const g = x.createLinearGradient(x1,y1,x2,y2); g.addColorStop(0,a); g.addColorStop(1,b); return g; };
@@ -78,8 +80,6 @@ function island(){
   if(theme==='snow') for(const [a,r] of [[90,28],[150,18],[540,22],[640,30],[700,20]]){ fill(`M${a-r*1.6} 562Q${a} ${562-r} ${a+r*1.6} 562Q${a+r} ${562+r} ${a} ${566+r*.5}Q${a-r} ${562+r} ${a-r*1.6} 562Z`,'#f4fbff'); }
 }
 
-const layer=document.createElement('canvas'); layer.width=layer.height=825;
-const lx=layer.getContext('2d');
 const AIM={hx:551,hy:260,ex:295,ey:325,dx:345,dy:290,br:0,lean:0,fall:0,ox:0,sag:0};
 const POSES={
   idle:{...AIM,hx:490,hy:390,ex:315,ey:365,dx:365,dy:410,br:.55},
@@ -518,8 +518,19 @@ function archerAt(m,dt,t){
   }
   p=m.pose;
 
-  part(()=>{ x.translate(m.X,m.Y); x.scale(m.dir*.45,.45); x.translate(-380,-560); island(); });
-  lx.setTransform(1,0,0,1,0,0); lx.clearRect(0,0,825,825); lx.setTransform(.75,0,0,.75,75,75);
+  const px=Math.abs(main.getTransform().a), res=Math.min(1,Math.ceil(px*.45*20)/20), ik=theme+res;
+  if(ik!==spriteKey){ spriteKey=ik; sprite.width=Math.ceil(760*res); sprite.height=Math.ceil(420*res);
+    const old=x; x=sprite.getContext('2d'); x.setTransform(res,0,0,res,-20*res,-490*res); island(); x=old; }
+  part(()=>{ x.translate(m.X,m.Y); x.scale(m.dir*.45,.45); x.drawImage(sprite,-360,-70,sprite.width/res,sprite.height/res); });
+  const N=Math.min(825,Math.ceil(px*1100*S/16)*16);
+  const settled=!m.hp&&m.dead>3;
+  const key=[N,theme,state,settled?0:Math.floor(t/66),settled?3:Math.round(m.dead*30),drawing,m.hurt>0,m.cool<=0,m.stuck.length,
+    m===hero?[on.helmet>0,posing||inv.triple>0,Math.round(pow/4)]:'',Object.values(p).map(v=>Math.round(v*(Math.abs(v)<4?100:1)))].join();
+  if(!m.cv) m.cv=document.createElement('canvas');
+  if(key!==m.key){ m.key=key;
+  if(m.cv.width!==N) m.cv.width=m.cv.height=N;
+  const lx=m.cv.getContext('2d'), u=N/1100;
+  lx.setTransform(1,0,0,1,0,0); lx.clearRect(0,0,N,N); lx.setTransform(u,0,0,u,100*u,100*u);
   x=lx;
   part(()=>{ x.translate(p.ox+15*p.fall,155*p.fall); turn(375,385,-Math.PI/2*p.fall); const held=m.hp>0&&m.cool<=0; helm=m===hero&&on.helmet>0; fan=m===hero&&(posing||inv.triple>0)?[-.08,0,.08]:[0]; figure(t,drawing||held,held); });
   if(!m.hp){ const d=Math.max(0,m.dead-.15); bow(500+Math.min(d,.6)*90,Math.min(548,290+950*d*d),Math.min(1.571,d*3),null); }
@@ -529,7 +540,8 @@ function archerAt(m,dt,t){
   x.globalCompositeOperation='source-over';
   part(()=>{ x.translate(p.ox+15*p.fall,155*p.fall); turn(375,385,-Math.PI/2*p.fall); lodged(m,t); });
   x=main;
-  part(()=>{ x.translate(m.X,m.Y); x.scale(m.dir*S,S); x.drawImage(layer,-460,-670,1100,1100); });
+  }
+  part(()=>{ x.translate(m.X,m.Y); x.scale(m.dir*S,S); x.drawImage(m.cv,-460,-670,1100,1100); });
   m.lag=m.lag===undefined?m.hp:m.lag+(m.hp-m.lag)*Math.min(1,dt*3);
   if(m!==hero&&m.hp) bar(m.X-50,m.Y-250,100,14,m.hp/m.max,m.lag/m.max,'#ff7a7a','#c3122f');
 }
@@ -556,6 +568,7 @@ function gear(){
     line(`M${a-120} ${b-40}Q${a-100} ${b-105} ${a-40} ${b-125}`,'rgba(255,255,255,.75)',8); }
 }
 function frame(t){
+  if(t-last<($('home').hidden?10.5:30)){ requestAnimationFrame(frame); return; } // 60fps play, 30fps menu
   const dt=Math.max(0,Math.min((t-last)/1000,.25)); last=t;
   const step=dt*PACE; // game speed; guard timers below use real seconds
   if(running){
@@ -563,7 +576,10 @@ function frame(t){
     for(let left=step;running&&left>.0001;left-=.033) update(Math.min(left,.033));
   }
   const q=Math.max(c.width/1600,c.height/900);
-  x.setTransform(q,0,0,q,(c.width-1600*q)/2,c.height-900*q); x.drawImage(bg,0,0);
+  const bk=theme+c.width+'x'+c.height;
+  if(bk!==backKey){ backKey=bk; back.width=c.width; back.height=c.height; const g=back.getContext('2d',{alpha:false});
+    g.setTransform(q,0,0,q,(c.width-1600*q)/2,c.height-900*q); g.drawImage(bg,0,0); }
+  x.setTransform(1,0,0,1,0,0); x.drawImage(back,0,0);
   x.setTransform(K,0,0,K,OX,OY);
   if(!$('home').hidden){
     part(()=>{ x.translate(800,655); x.scale(1.65,1.65); x.translate(-hero.X,-hero.Y); archerAt(hero,dt,t); gear(); });
@@ -615,7 +631,8 @@ function fit(){
   turned=innerHeight>innerWidth;
   W=turned?innerHeight:innerWidth; H=turned?innerWidth:innerHeight;
   Object.assign($('wrap').style,{width:W+'px',height:H+'px',transformOrigin:'0 0',transform:turned?`translateX(${innerWidth}px) rotate(90deg)`:'none'});
-  const r=Math.min(devicePixelRatio||1,1.5); c.width=W*r; c.height=H*r;
+  const weak=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4;
+  const r=Math.min(devicePixelRatio||1,weak?1:1.5); c.width=W*r; c.height=H*r;
   VW=Math.max(1600,900*W/H); const k=Math.min(W/1600,H/900); K=k*r; OX=(W-1600*k)/2*r; OY=(H-900*k)*r;
 }
 addEventListener('resize',fit);
