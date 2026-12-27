@@ -567,9 +567,15 @@ function gear(){
     line(`M${a-150} ${b}a150 150 0 1 0 300 0a150 150 0 1 0 -300 0`,'rgba(255,255,255,.6)',3);
     line(`M${a-120} ${b-40}Q${a-100} ${b-105} ${a-40} ${b-125}`,'rgba(255,255,255,.75)',8); }
 }
+const VER='v14'; let tick=0, frames=0, fps=0, quality=1;
+function meter(t){ frames++; if(t-tick<2000) return;
+  fps=Math.round(frames*1000/(t-tick)); const steady=t-tick<2500; tick=t; frames=0;
+  if(steady&&running&&fps<40&&quality>.6){ quality-=.15; fit(); } // drop resolution on slow devices
+}
 function frame(t){
   if(t-last<($('home').hidden?10.5:30)){ requestAnimationFrame(frame); return; } // 60fps play, 30fps menu
   const dt=Math.max(0,Math.min((t-last)/1000,.25)); last=t;
+  meter(t);
   const step=dt*PACE; // game speed; guard timers below use real seconds
   if(running){
     if(!intro) for(const g in on) on[g]=Math.max(0,on[g]-dt);
@@ -606,6 +612,7 @@ function frame(t){
   }
   texts.forEach(q=>words(q.s,q.x,q.y,36/Z));
   x.setTransform(K,0,0,K,OX,OY);
+  words(`${VER}  ${fps} fps`,1500,870,22);
   if(drag){
     words('Power '+Math.round(pow/2.6)+'%',230,830,32);
   }
@@ -632,7 +639,7 @@ function fit(){
   W=turned?innerHeight:innerWidth; H=turned?innerWidth:innerHeight;
   Object.assign($('wrap').style,{width:W+'px',height:H+'px',transformOrigin:'0 0',transform:turned?`translateX(${innerWidth}px) rotate(90deg)`:'none'});
   const weak=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4;
-  const r=Math.min(devicePixelRatio||1,weak?1:1.5); c.width=W*r; c.height=H*r;
+  const r=Math.min(devicePixelRatio||1,weak?1:1.5)*quality; c.width=W*r; c.height=H*r;
   VW=Math.max(1600,900*W/H); const k=Math.min(W/1600,H/900); K=k*r; OX=(W-1600*k)/2*r; OY=(H-900*k)*r;
 }
 addEventListener('resize',fit);
