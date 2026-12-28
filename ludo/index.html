@@ -39,7 +39,7 @@ button,select{font:inherit;color:var(--ink);background:var(--panel);border:2px s
 body{background-color:#3a2438;background-image:radial-gradient(circle,#e0ac4c55 0 3px,transparent 4px),radial-gradient(circle,transparent 11px,#2f8f8a40 12px 14px,transparent 15px),linear-gradient(45deg,#0000001f 25%,transparent 25% 75%,#0000001f 75%),linear-gradient(-45deg,#a8385a33 25%,transparent 25% 75%,#a8385a33 75%);background-size:48px 48px}
 main{min-height:100vh}
 .wrap{position:relative}.wrap #c{width:100%}
-#fx{position:absolute;inset:0;width:100%;pointer-events:none}
+#pulse,#fx{position:absolute;inset:0;width:100%;pointer-events:none}
 .corner{display:flex;align-items:center;gap:4px}
 .corner:last-child{flex-direction:row-reverse}
 .corner span{white-space:pre;text-align:left;font-weight:800;line-height:1.5}
@@ -75,7 +75,7 @@ main{min-height:0}
 <section id="game" hidden>
 <div class="table">
 <div class="row"><div class="corner"><canvas id="d0" width="160" height="160" aria-label="Red die"></canvas><span id="s0"></span></div><div class="corner"><canvas id="d1" width="160" height="160" aria-label="Green die"></canvas><span id="s1"></span></div></div>
-<div class="wrap"><canvas id="c" width="616" height="616" aria-label="Ludo board"></canvas><canvas id="fx" width="616" height="616"></canvas></div>
+<div class="wrap"><canvas id="c" width="616" height="616" aria-label="Ludo board"></canvas><canvas id="pulse" width="616" height="616"></canvas><canvas id="fx" width="616" height="616"></canvas></div>
 <div class="row"><div class="corner"><canvas id="d3" width="160" height="160" aria-label="Blue die"></canvas><span id="s3"></span></div><div class="corner"><canvas id="d2" width="160" height="160" aria-label="Yellow die"></canvas><span id="s2"></span></div></div>
 </div>
 <div class="tools"><button id="back">Menu</button><button class="snd"></button></div>
@@ -93,7 +93,7 @@ const safe=[0,8,13,21,26,34,39,47];
 const lane=[i=>[1+i,7],i=>[7,1+i],i=>[13-i,7],i=>[7,13-i]];
 const yard=[[0,0],[9,0],[9,9],[0,9]];
 const done=[[6.3,7],[7,6.3],[7.7,7],[7,7.7]];
-const cv=document.getElementById('c'),g=cv.getContext('2d'),msg=document.getElementById('msg'),S=40;
+const cv=document.getElementById('c'),boardCtx=cv.getContext('2d'),msg=document.getElementById('msg'),S=40;
 let kinds,pos,turn,roll,sixes,turned=[],choices=[],game=0,over,face,playing=false,saved='',round=1,kills=[0,0,0,0],deaths=[0,0,0,0],ranks=[];
 const $=id=>document.getElementById(id),KEY='ludo-save';
 try{saved=localStorage.getItem(KEY)||''}catch(e){}
@@ -138,8 +138,8 @@ function layout(){
 }
 function box(x,y,w,h,f){g.fillStyle=f;g.fillRect(x*S,y*S,w*S,h*S)}
 function circle(x,y,r,f,line,w){g.beginPath();g.arc(x*S,y*S,r*S,0,7);g.fillStyle=f;g.fill();if(line){g.strokeStyle=line;g.lineWidth=w;g.stroke()}}
-function pawn(x,y,k,p){
-  g.save();g.translate(x*S,y*S);g.scale(k,k);
+function paintPawn(p){
+  g.translate(40,40);g.scale(2,2);
   const paint=()=>{g.fillStyle=col[p];g.fill();g.strokeStyle=shade[p];g.lineWidth=1.8;g.stroke()};
   const oval=(cx,cy,rx,ry)=>{g.beginPath();g.ellipse(cx,cy,rx,ry,0,0,7)};
   g.fillStyle='#0003';oval(3,14,14,5);g.fill();
@@ -148,17 +148,25 @@ function pawn(x,y,k,p){
   oval(0,-4,8,3);paint();
   oval(0,-11,7.5,7.5);paint();
   g.fillStyle=light[p];oval(-2.8,-13.5,2.6,2.6);g.fill();oval(-5,6,1.6,4);g.fill();
-  g.restore();
+}
+function pawn(x,y,k,p,ctx=g){
+  sprites??=[0,1,2,3].map(i=>offscreen(80,()=>paintPawn(i)));
+  ctx.drawImage(sprites[p],x*S-20*k,y*S-20*k,40*k,40*k);
 }
 function cell([x,y],f){box(x,y,1,1,f);g.strokeStyle='#8a8fa8';g.lineWidth=1;g.strokeRect(x*S,y*S,S,S)}
-function draw(){
-  g.clearRect(0,0,616,616);g.save();g.translate(8,8);
+// static board and pawn shapes are painted once, then copied
+let g=boardCtx,boardImage,sprites,statText=[],dieKey=[],pulsing=false;
+const top2=document.getElementById('pulse').getContext('2d');
+function offscreen(size,paint){
+  const c=document.createElement('canvas');c.width=c.height=size;
+  const was=g;g=c.getContext('2d');paint();g=was;return c;
+}
+function paintBoard(){
   rect(-8,-8,616,616,10,'#17213f');
   box(0,0,15,15,'#fffdf7');
   yard.forEach(([x,y],p)=>{
     box(x,y,6,6,col[p]);box(x+1,y+1,4,4,'#fffdf7');
     for(let t=0;t<4;t++)circle(x+2+(t%2)*2,y+2+(t>>1)*2,.6,col[p]+'44');
-    if(p===turn&&!over){g.strokeStyle='#17213f';g.lineWidth=6;g.strokeRect(x*S+4,y*S+4,6*S-8,6*S-8)}
   });
   track.forEach((c,i)=>{
     cell(c,i%13===0?col[i/13]:'#fffdf7');
@@ -168,7 +176,12 @@ function draw(){
   [[[6,9],[6,6]],[[6,6],[9,6]],[[9,6],[9,9]],[[9,9],[6,9]]].forEach(([a,b],p)=>{
     g.beginPath();g.moveTo(a[0]*S,a[1]*S);g.lineTo(b[0]*S,b[1]*S);g.lineTo(300,300);g.fillStyle=col[p];g.fill();
   });
-  // progress: each pawn is worth up to 25%, by how far it has travelled of 56 steps
+  }
+function draw(){
+  boardImage??=offscreen(616,()=>{g.translate(8,8);paintBoard()});
+  g.clearRect(0,0,616,616);g.drawImage(boardImage,0,0);g.save();g.translate(8,8);
+  if(!over){const [x,y]=yard[turn];g.strokeStyle='#17213f';g.lineWidth=6;g.strokeRect(x*S+4,y*S+4,6*S-8,6*S-8)}
+// progress: each pawn is worth up to 25%, by how far it has travelled of 56 steps
   yard.forEach(([x,y],p)=>{
     if(!kinds[p])return;
     const share=pct(p);
@@ -179,9 +192,16 @@ function draw(){
   layout().forEach(a=>{
     const r=a.small?.28:.38;
     const active=a.p===turn&&choices.includes(a.t),size=a.small?.8:pos[a.p][a.t]<0?1.3:1.08;
-    pawn(a.x,a.y,active?size*(1.25+.15*Math.sin(Date.now()/130)):size,a.p);
+    if(!active)pawn(a.x,a.y,size,a.p); // movable pawns live on their own layer
   });
-  [0,1,2,3].forEach(p=>{drawDie(p);$('s'+p).textContent=kinds[p]?`💀 ${deaths[p]}\n⚔️ ${kills[p]}`:''});
+  // dice and counters are only touched when something about them changes
+  [0,1,2,3].forEach(p=>{
+    const key=[kinds[p],p===turn&&!over,face[p],roll===0].join();
+    if(key!==dieKey[p]){drawDie(p);dieKey[p]=key}
+    const text=kinds[p]?`💀 ${deaths[p]}\n⚔️ ${kills[p]}`:'';
+    if(text!==statText[p])$('s'+p).textContent=statText[p]=text;
+  });
+  if(!choices.length)top2.clearRect(0,0,616,616);
   g.restore();
 }
 const dice=[0,1,2,3].map(p=>document.getElementById('d'+p));
@@ -194,6 +214,7 @@ function turnBy([x,y,z],a,b){
   return [X,y*Math.cos(a)-Z*Math.sin(a),y*Math.sin(a)+Z*Math.cos(a)];
 }
 function drawDie(p,k=1,spin){
+  dieKey[p]='';
   const cv=dice[p],d=cv.getContext('2d'),on=p===turn&&!over,e=(1-k)**3;
   cv.style.visibility=kinds[p]?'visible':'hidden';
   cv.className=on&&!roll&&kinds[p]==='h'?'go':'';
@@ -364,7 +385,24 @@ function danger(s){
   }));
 }
 const pct=p=>Math.floor(pos[p].reduce((sum,s)=>sum+Math.max(0,s),0)/56*25);
-function pulse(){if(choices.length){draw();requestAnimationFrame(pulse)}}
+// only the movable pawns are redrawn while waiting, about 30 times a second
+function pulse(){
+  draw();
+  if(pulsing)return;
+  pulsing=true;
+  let last=0;
+  const step=t=>{
+    if(!choices.length){top2.clearRect(0,0,616,616);pulsing=false;return}
+    requestAnimationFrame(step);
+    if(t-last<32)return;
+    last=t;top2.clearRect(0,0,616,616);
+    const grow=1.25+.15*Math.sin(t/130);
+    top2.save();top2.translate(8,8);
+    layout().forEach(a=>{if(a.p===turn&&choices.includes(a.t))pawn(a.x,a.y,(a.small?.8:pos[a.p][a.t]<0?1.3:1.08)*grow,a.p,top2)});
+    top2.restore();
+  };
+  requestAnimationFrame(step);
+}
 let bits=[];
 const fx=$('fx').getContext('2d');
 function spark(){
@@ -508,6 +546,8 @@ async function lockPortrait(){
   }catch(e){}
 }
 addEventListener('pointerdown',()=>{if(sound&&(window.AudioContext||window.webkitAudioContext))(audio??=new (window.AudioContext||window.webkitAudioContext)()).resume()});
+// no sound engine running while the app is in the background
+document.addEventListener?.('visibilitychange',()=>{if(audio)document.hidden?audio.suspend():audio.resume()});
 lockPortrait();
 $('play').onclick=()=>{lockPortrait();start()};$('cont').onclick=()=>{lockPortrait();resume()};
 $('back').onclick=()=>{reset();show(false)};
