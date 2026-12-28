@@ -113,7 +113,7 @@ body.rot dialog{transform:rotate(90deg)}
 <h1><i></i><span>Billiards</span><b></b></h1>
 <div class="cols"><nav id="modes"></nav><div id="opts"></div></div>
 <button class="tool" id="help" aria-label="How to play">?</button>
-<footer><span>v1.9<br><button id="prof" style="pointer-events:auto">👤 Profile · rank <b id="myrank">10</b></button></span><em>Rack ’em up!</em></footer>
+<footer><span>v2.3<br><button id="prof" style="pointer-events:auto">👤 Profile · rank <b id="myrank">10</b></button></span><em>Rack ’em up!</em></footer>
 <dialog id="dset"><h2>Settings</h2><label><input type="checkbox" id="optsnd" checked> Sound effects</label><label><input type="checkbox" id="optguide" checked> Aim guide</label>
 <h3>Controls</h3><label><input type="radio" name="ctl" value="drag" checked> Drag back and release</label><label><input type="radio" name="ctl" value="bar"> Set aim, then pull the cue bar</label><label><input type="checkbox" id="optwheel" disabled> Aiming wheel (cue bar mode)</label>
 <h3>Table</h3><label><input type="checkbox" id="optspin"> Cue ball spin</label><label>Friction <select id="optcloth"><option value="fast">Low (fast)</option><option value="normal" selected>Normal</option><option value="slow">High (slow)</option></select></label><form method="dialog"><button>Done</button></form></dialog>
@@ -405,7 +405,14 @@ function orient(){
 }
 let start,strike=0;
 const cloths={fast:[.992,.009,.85],normal:[.988,.015,1],slow:[.982,.028,1.25]};
-let cloth=cloths.normal,useSpin=false,spin={side:0,top:0},pad=null,control='drag',useWheel=false,wheel=0;
+let cloth=cloths.normal,useSpin=false,spin={side:0,top:0},pad=null,control='drag',useWheel=false,wheel=0,turnLeft=0,wheelLeft=0;
+// the wheel's movement is spread over a few frames so it glides
+function glide(){
+  if(!turnLeft&&!wheelLeft)return;
+  if(aim){const a=Math.atan2(aim.y,aim.x)+turnLeft*.3;aim.x=Math.cos(a);aim.y=Math.sin(a)}
+  wheel+=wheelLeft*.3;turnLeft*=.7;wheelLeft*=.7;
+  if(Math.abs(wheelLeft)<.05){turnLeft=wheelLeft=0}
+}
 // point the cue from the white ball towards the touched spot
 function aimAt([x,y]){
   const q=balls[0],d=Math.hypot(x-q.x,y-q.y);
@@ -414,6 +421,7 @@ function aimAt([x,y]){
 // on the butt end the aim points away from the finger: mirror the touch through the white
 const swing=(p,butt)=>butt?[2*balls[0].x-p[0],2*balls[0].y-p[1]]:p;
 c.onpointerdown=e=>{
+  turnLeft=wheelLeft=0;
   const p=point(e);
   if(ask){if(ask==='place'&&!aiTurn())moveCue(...p);return}
   if(moving||over||strike||aiTurn())return;
@@ -439,7 +447,7 @@ c.onpointermove=e=>{
     const p=point(e),dy=p[1]-pad.y;
     if(pad.table)aimAt(swing(p,pad.butt));
     else if(pad.power)aim.len=Math.max(0,Math.min(160,dy));
-    else{const a=Math.atan2(aim.y,aim.x)+dy*.0006;aim.x=Math.cos(a);aim.y=Math.sin(a);wheel+=dy;pad.y=p[1]}
+    else{turnLeft+=dy*.00025;wheelLeft+=dy;pad.y=p[1]}
     return;
   }
   if(!start)return;
@@ -560,7 +568,11 @@ function predict(){
   for(let i=0;i<1200;i++){
     x+=aim.x;y+=aim.y;
     const hit=balls.find(b=>b!==q&&b.on&&Math.hypot(b.x-x,b.y-y)<2*R);
-    if(hit)return {x,y,hit};
+    if(hit){
+      const dx=hit.x-q.x,dy=hit.y-q.y,along=dx*aim.x+dy*aim.y,off=dx*aim.y-dy*aim.x,t=along-Math.sqrt(Math.max(0,4*R*R-off*off));
+      // only on the straight run from the white, not after touching a cushion
+      return Math.abs(x-q.x-aim.x*(i+1))<.01&&Math.abs(y-q.y-aim.y*(i+1))<.01?{x:q.x+aim.x*t,y:q.y+aim.y*t,hit}:{x,y,hit};
+    }
     if(pockets.some(p=>Math.hypot(x-p[0],y-p[1])<p[2]))return {x,y};
     const t={x,y,vx:aim.x,vy:aim.y};bounce(t);
     if(t.x!==x||t.y!==y)return {x,y,wall:t};
@@ -614,20 +626,31 @@ function cue(){
 
 let last=0,acc=0;
 function loop(t){
+  requestAnimationFrame(loop); // first, so one error cannot stop the game
   refit(); // catches size changes the browser doesn't announce
   acc+=Math.min(t-last,50);last=t;
   while(acc>=1000/60){
     acc-=1000/60;
     if(play.hidden)continue;
+    glide();
     if(mode==='arcade'&&!over){
       if(clock>0){if(!(--clock%60))hud()}
       else if(!moving&&!strike){over=true;aim=start=null;hud()}
     }
     panel();
-    if(ask){if(aiTurn()&&!over&&++wait>70){wait=0;aiDecide()}continue}
+    if(ask){
+      if(aiTurn()&&!over){
+        if(thinker){if(runThinker())thinker=null}
+        else if(++wait>70){wait=0;aiDecide()}
+      }
+      continue}
     if(aiTurn()&&!moving&&!over&&!strike){
-      if(!think&&canOffer()){choose('offer');continue}
-      if(thinker){if(thinker.next().done){thinker=null;think=30}continue}
+      if(!think&&!thinker){
+        if(inHand)placeAI();
+        if(aiRank()>100&&blocked()){thinker=kickTurn();continue}
+        if(canOffer()){choose('offer');continue}
+      }
+      if(thinker){if(runThinker()){thinker=null;think=30}continue}
       if(!think){
         const full=mode!=='score'&&balls.filter(b=>b.on).length===16;
         if(aiRank()>150&&!full){thinker=think150();continue}
@@ -650,7 +673,6 @@ function loop(t){
     if(moving||strike||sinking.length||state!==shown){shown=state;draw()}
     $('spinbtn').hidden=!useSpin||aiTurn()||over;
   }
-  requestAnimationFrame(loop);
 }
 // name, skin, hair, shirt, long hair
 const people=[['Tonny','#e0a878','#2b1b12','#c0392b'],['Mark','#f1c7a3','#8a5a2b','#1c5fd4'],['Jane','#f3cfb3','#b5452a','#14894e',1],
@@ -701,15 +723,17 @@ function trial(s){
   balls=real.map(b=>({...b,m:[],vx:0,vy:0,spin:null}));sinking=[];potted=[];first=null;sound=false;
   const own=groups&&groups[1],legal=legalFor(own),low=mode==='score'?least():0,q=balls[0];
   q.vx=s.x*s.power;q.vy=s.y*s.power;q.spin={side:s.side,top:s.top,dx:s.x,dy:s.y};
+  try{
   for(let f=0,busy=true;busy&&f<700;f++){
     for(let i=0;i<8;i++)step();
     busy=false;
     for(const b of balls){const v=Math.hypot(b.vx,b.vy),n=Math.max(0,v*cloth[0]-cloth[1]);if(v){b.vx*=n/v;b.vy*=n/v}if(n)busy=true}
   }
+  }catch(e){balls=real;[sinking,potted,first,sound]=keep;throw e}
   const made=potted.filter(n=>n),foul=!q.on||first===null||!legal.some(b=>b.n===first);
   let v=foul?-1000:0;
   if(mode==='score')v+=foul?0:made.reduce((t,n)=>t+100+mark(n),0);
-  else if(made.includes(8))v+=!foul&&legal[0].n===8?9000:-9000;
+  else if(made.includes(8))v+=!foul&&legal[0]?.n===8?9000:-9000;
   else for(const n of made)v+=!own||kind(n)===own?120:-60;
   if(!foul){
     // keep a next shot after a pot, otherwise leave the opponent little
@@ -802,7 +826,7 @@ function aiAim(){
   const legal=legalFor(own),shots=options(legal);
   let shot=shots[Math.floor(Math.random()*Math.min(choice,shots.length))];
   if(!shot){
-    const t=legal.find(b=>clear(q.x,q.y,b.x,b.y,[q,b]))||legal[0],d=Math.hypot(t.x-q.x,t.y-q.y)||1;
+    const t=legal.find(b=>clear(q.x,q.y,b.x,b.y,[q,b]))||legal[0]||balls.find(b=>b.on&&b.n)||{x:W/2,y:H/2},d=Math.hypot(t.x-q.x,t.y-q.y)||1;
     shot={x:(t.x-q.x)/d,y:(t.y-q.y)/d,power:11};
     // blocked: look for a path off the cushions that reaches a legal ball first
     if(!clear(q.x,q.y,t.x,t.y,[q,t]))search:for(let k=0;k<180;k++){
@@ -858,8 +882,58 @@ function choose(k){
   else if(k==='move'){ask='place';say(`tap a better spot for ${who(1-giver).name}`)}
   else{ask=null;visits=1;noOffer=true;say(`one shot at ${ball()}`)}
 }
+// ranks above 100 use the cushions when no legal ball is in direct view
+const blocked=()=>{const q=balls[0];return !legalFor(groups&&groups[1]).some(b=>clear(q.x,q.y,b.x,b.y,[q,b]))};
+// follow the white's line off the cushions: does it reach a legal ball first?
+function trace(angle,legal){
+  const q=balls[0],p={x:q.x,y:q.y,vx:Math.cos(angle),vy:Math.sin(angle)};
+  for(let i=0;i<900;i++){
+    const n=Math.hypot(p.vx,p.vy);p.x+=2*p.vx/n;p.y+=2*p.vy/n;bounce(p);
+    if(p.x<0||p.x>W||p.y<0||p.y>H)return 0;
+    for(const b of balls)if(b!==q&&b.on&&(b.x-p.x)**2+(b.y-p.y)**2<4*R*R)return legal.includes(b)?i+1:0;
+  }
+  return 0;
+}
+// trace 360 lines (cheap), then play out only the most promising, for 2 seconds at most
+function* findKick(){
+  const legal=legalFor(groups&&groups[1]),len=[];
+  for(let i=0;i<360;i++){len.push(trace(i*Math.PI/180,legal));if(i%90===89)yield}
+  const routes=len.map((d,i)=>({i,d,safe:(len[(i+1)%360]>0)+(len[(i+359)%360]>0)})).filter(r=>r.d)
+    .sort((a,b)=>b.safe-a.safe||a.d-b.d);
+  const end=performance.now()+2000;
+  for(const r of routes.slice(0,30))for(const power of [13,18]){
+    const s={x:Math.cos(r.i*Math.PI/180),y:Math.sin(r.i*Math.PI/180),power,top:0,side:0};
+    if(trial(s)>-500)return s;
+    if(performance.now()>end)return null;
+    yield;
+  }
+  return null;
+}
+function* judgeTwo(){choose((yield* findKick())?'take':'refuse')}
+function* kickTurn(){
+  const k=yield* findKick();
+  if(!k){if(canOffer())choose('offer');else aiAim();return}
+  const miss=Math.random()<(aiRank()>150?.15:.35),a=Math.atan2(k.y,k.x)+(miss?(Math.random()-.5)*.03:0);
+  aim={x:Math.cos(a),y:Math.sin(a),len:k.power/22*160};
+}
+function report(e){console.error(e);$('msg').textContent='Error: '+(e&&e.message||e)}
+addEventListener('error',e=>report(e.error||e.message));
+function runThinker(){
+  if(!$('msg').textContent.startsWith('Error'))$('msg').textContent=`${who(turn).name} is thinking…`;
+  try{return thinker.next().done}
+  catch(e){
+    report(e);
+    if(ask==='two')choose('refuse');
+    else if(!ask){const q=balls[0],t=balls.find(b=>b.on&&b.n)||{x:W/2,y:H/2},a=Math.atan2(t.y-q.y,t.x-q.x);aim={x:Math.cos(a),y:Math.sin(a),len:80}}
+    return true;
+  }
+}
 function aiDecide(){
-  if(ask==='two')choose(sees()?'take':'refuse');
+  if(ask==='two'){
+    if(!blocked())choose('take');
+    else if(aiRank()>100)thinker=judgeTwo();
+    else choose('refuse');
+  }
   else if(ask==='judge')choose(sees()?'accept':'return');
   else if(ask==='back')choose(sees()?'play':'move');
   else{
