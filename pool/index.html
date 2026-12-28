@@ -1017,5 +1017,15 @@ menu();reset();orient();requestAnimationFrame(loop);
 <script>
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
+ <script>
+addEventListener('pointerup', async () => {
+  if (!matchMedia('(pointer: coarse) and (orientation: portrait)').matches) return;
+  try {
+    if (!document.fullscreenElement)
+      await document.documentElement.requestFullscreen();
+    await screen.orientation.lock('landscape');
+  } catch (e) { console.warn('Landscape lock failed:', e); }
+});
+</script> 
 </body>
 </html>
