@@ -1,0 +1,33 @@
+name: Unpack Ludo
+
+on:
+  push:
+    paths:
+      - 'ludo/ludo.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Unzip and delete the archive
+        run: |
+          if [ ! -f ludo/ludo.zip ]; then
+            echo "No zip to unpack"
+            exit 0
+          fi
+          unzip -o ludo/ludo.zip -d ludo
+          rm ludo/ludo.zip
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A ludo
+          git diff --cached --quiet || git commit -m "Unpack ludo.zip"
+          git push
