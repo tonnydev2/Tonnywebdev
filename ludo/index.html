@@ -51,6 +51,13 @@ main{min-height:100vh}
 #card ol{padding:0}
 .setup{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
 label{border-bottom:5px solid;padding-bottom:3px}
+/* board sits in the true middle: dice rows are equal and the buttons are out of the flow */
+main{min-height:0}
+#game{position:relative;display:flex;flex-direction:column;justify-content:center;height:calc(100vh - 20px);height:calc(100dvh - 20px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+#game .table{width:100%;max-width:min(500px,calc(100dvh - 280px))}
+.tools{position:absolute;bottom:4px;left:0;right:0;display:flex;justify-content:center;gap:12px}
+#turnback{display:none;position:fixed;inset:0;z-index:20;background:#3a2438;place-content:center;text-align:center;font-size:24px}
+@media (orientation:landscape) and (pointer:coarse) and (max-height:600px){#turnback{display:grid}}
 </style>
 </head>
 <body>
@@ -61,6 +68,7 @@ label{border-bottom:5px solid;padding-bottom:3px}
 <div class="houses" id="houses"></div>
 <button class="big" id="cont" hidden>Continue</button>
 <button class="big" id="play">Play</button>
+<button class="snd"></button>
 <p id="need"></p>
 <p>Roll a 6 to leave home. Landing on a rival sends it back, except on ★ squares. You need the exact number to finish.</p>
 </section>
@@ -70,9 +78,10 @@ label{border-bottom:5px solid;padding-bottom:3px}
 <div class="wrap"><canvas id="c" width="616" height="616" aria-label="Ludo board"></canvas><canvas id="fx" width="616" height="616"></canvas></div>
 <div class="row"><div class="corner"><canvas id="d3" width="160" height="160" aria-label="Blue die"></canvas><span id="s3"></span></div><div class="corner"><canvas id="d2" width="160" height="160" aria-label="Yellow die"></canvas><span id="s2"></span></div></div>
 </div>
-<button id="back">Menu</button>
+<div class="tools"><button id="back">Menu</button><button class="snd"></button></div>
 </section>
 </main>
+<div id="turnback">↻<br>Turn your phone upright</div>
 <div id="poster" hidden><div id="card"></div></div>
 <script>
 const names=['Red','Green','Yellow','Blue'],col=['#cf1f26','#218c34','#f8c416','#1260bd'],shade=['#7c0d12','#0f541c','#a67800','#073a78'],light=['#ff7a72','#72d57c','#ffe98a','#66aaf5'];
@@ -85,7 +94,7 @@ const lane=[i=>[1+i,7],i=>[7,1+i],i=>[13-i,7],i=>[7,13-i]];
 const yard=[[0,0],[9,0],[9,9],[0,9]];
 const done=[[6.3,7],[7,6.3],[7.7,7],[7,7.7]];
 const cv=document.getElementById('c'),g=cv.getContext('2d'),msg=document.getElementById('msg'),S=40;
-let kinds,pos,turn,roll,sixes,choices=[],game=0,over,face,playing=false,saved='',round=1,kills=[0,0,0,0],deaths=[0,0,0,0],ranks=[];
+let kinds,pos,turn,roll,sixes,turned=[],choices=[],game=0,over,face,playing=false,saved='',round=1,kills=[0,0,0,0],deaths=[0,0,0,0],ranks=[];
 const $=id=>document.getElementById(id),KEY='ludo-save';
 try{saved=localStorage.getItem(KEY)||''}catch(e){}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -192,7 +201,13 @@ function drawDie(p,k=1,spin){
   if(!kinds[p])return;
   const lift=Math.abs(Math.sin(k*Math.PI*3))*(1-k)*18,[a,b]=front[on?face[p]:1];
   d.fillStyle='#0005';d.beginPath();d.ellipse(80,132,34-lift/2,8,0,0,7);d.fill();
-  const rot=v=>turnBy(turnBy(turnBy(v,a,b),spin?spin[0]:e*Math.PI*4,spin?spin[1]:e*Math.PI*6),-.38,.38);
+  const sx=spin?spin[0]:e*Math.PI*4,sy=spin?spin[1]:e*Math.PI*6,now=performance.now(),was=turned[p];
+  if(was&&now-was.t<8){}else{
+    // how fast this die is turning, in radians per second, drives the rolling sound
+    if(was&&now-was.t<200){const speed=Math.hypot(sx-was.sx,sy-was.sy)/(now-was.t)*1000;if(speed>.5)whirr(speed)}
+    turned[p]={sx,sy,t:now};
+  }
+  const rot=v=>turnBy(turnBy(turnBy(v,a,b),sx,sy),-.38,.38);
   const proj=v=>{const [x,y,z]=rot(v),f=150/(5-z);return [80+x*f,78+y*f-lift]};
   for(const [val,n,u,w] of faces){
     const at=(i,j)=>proj(n.map((c,q)=>c+u[q]*i+w[q]*j));
@@ -252,6 +267,8 @@ function fling(p,path){
       t0??=t;const i=Math.min(path.length-1,(t-t0)*.06|0),q=path[i];
       c.style.transform=`translate(${q.x}px,${q.y}px)`;
       drawDie(p,1,[q.sx,q.sy]);
+      const prev=path[Math.max(0,i-2)];
+      if(prev.vx*q.vx<0||prev.vy*q.vy<0)sfx.bounce();
       if(i<path.length-1)return requestAnimationFrame(step);
       wait(500).then(()=>{if(id===game){c.style.transition='transform .35s';c.style.transform='';wait(360).then(()=>{c.style.transition='';res()})}else res()});
     };
@@ -360,6 +377,7 @@ function burst(x,y,c){
   for(let i=0;i<90;i++){const a=Math.random()*7,v=1+Math.random()*6;bits.push({x:x*40+8,y:y*40+8,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,life:1,c:[c,'#fff','#ffd54a'][i%3]})}
 }
 function poster(p){
+  sfx.win();
   const left=[0,1,2,3].filter(q=>kinds[q]&&!ranks.includes(q)).sort((a,b)=>pct(b)-pct(a)),last=left.length<2;
   if(last){over=true;store()}
   const who=q=>(kinds[q]==='c'?'🤖 ':'🧑 ')+names[q];
@@ -396,23 +414,23 @@ function best(m){
 }
 async function move(t){
   const id=game,p=turn;choices=[];
-  if(pos[p][t]<0){pos[p][t]=0;draw();await wait(200)}
-  else for(let i=0;i<roll;i++){pos[p][t]++;draw();await wait(120);if(id!==game)return}
+  if(pos[p][t]<0){pos[p][t]=0;draw();sfx.step();await wait(200)}
+  else for(let i=0;i<roll;i++){pos[p][t]++;draw();sfx.step();await wait(120);if(id!==game)return}
   if(id!==game)return;
   const s=pos[p][t];let bonus=roll===6||s===56;
   const hit=s<51&&!safe.includes(global(p,s))?rivals(global(p,s)):[];
   if(hit.length){
-    bonus=true;kills[p]+=hit.length;hit.forEach(([q])=>deaths[q]++);
+    bonus=true;kills[p]+=hit.length;sfx.capture();hit.forEach(([q])=>deaths[q]++);
     // captured pawns run back along the track before dropping into their house
     while(hit.some(([q,u])=>pos[q][u]>0)){
       hit.forEach(([q,u])=>{if(pos[q][u]>0)pos[q][u]--});
-      draw();await wait(25);if(id!==game)return;
+      draw();sfx.back();await wait(25);if(id!==game)return;
     }
     hit.forEach(([q,u])=>{pos[q][u]=-1});
   }
   draw();
   if(s===56){
-    burst(done[p][0]+.5,done[p][1]+.5,col[p]);burst(yard[p][0]+3,yard[p][1]+3,col[p]);
+    sfx.home();burst(done[p][0]+.5,done[p][1]+.5,col[p]);burst(yard[p][0]+3,yard[p][1]+3,col[p]);
   }
   if(pos[p].every(v=>v===56)){ranks.push(p);await wait(1100);if(id===game)poster(p);return}
   if(bonus){if(roll!==6)sixes=0;begin();say(`${names[p]} goes again.`)}else pass();
@@ -428,7 +446,70 @@ cv.onpointerdown=e=>{
 addEventListener('keydown',e=>{
   if(!playing)return;const t=e.key-1;if(choices.includes(t))move(t);
   if(e.key===' '&&!/BUTTON|SELECT/.test(e.target.tagName)&&kinds[turn]==='h'){e.preventDefault();throwDie()}});
-$('play').onclick=start;$('cont').onclick=resume;
+// sounds are synthesised, so there are no audio files to download
+let audio,sound=true;
+try{sound=localStorage.getItem('ludo-sound')!=='off'}catch(e){}
+function tone(freq,dur=.08,delay=0,type='triangle',vol=.18){
+  if(!sound||!window.AudioContext&&!window.webkitAudioContext)return;
+  audio??=new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==='suspended')audio.resume();
+  const t=audio.currentTime+delay,o=audio.createOscillator(),v=audio.createGain();
+  o.type=type;o.frequency.setValueAtTime(freq,t);
+  v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(v).connect(audio.destination);o.start(t);o.stop(t+dur);
+}
+// hard plastic on glass: a very short bright snap of noise plus two high glassy rings, no low end
+let snap,turnedSoFar=0,lastSpin=0;
+function clack(force){
+  if(!sound||!audio)return;
+  if(audio.state==='suspended')audio.resume();
+  if(!snap){
+    snap=audio.createBuffer(1,audio.sampleRate*.02,audio.sampleRate);
+    const d=snap.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(audio.sampleRate*.0025));
+  }
+  const t=audio.currentTime,src=audio.createBufferSource(),hp=audio.createBiquadFilter(),v=audio.createGain();
+  src.buffer=snap;src.playbackRate.value=.85+Math.random()*.3;
+  hp.type='highpass';hp.frequency.value=2200;v.gain.value=.5*force;
+  src.connect(hp).connect(v).connect(audio.destination);src.start(t);
+  const pitch=.93+Math.random()*.14;
+  [[2900,.09,.035],[4700,.05,.022]].forEach(([f,vol,dur])=>{
+    const o=audio.createOscillator(),g2=audio.createGain();
+    o.frequency.value=f*pitch;
+    g2.gain.setValueAtTime(vol*force,t);g2.gain.exponentialRampToValueAtTime(.001,t+dur);
+    o.connect(g2).connect(audio.destination);o.start(t);o.stop(t+dur);
+  });
+}
+// one knock for each edge the die tips over, so the rattle follows its spin
+function whirr(speed){
+  const now=performance.now(),dt=Math.min(.05,(now-lastSpin)/1000);lastSpin=now;
+  turnedSoFar+=speed*dt;
+  if(turnedSoFar>=Math.PI/2){turnedSoFar%=Math.PI/2;clack(Math.min(1,.45+speed/40))}
+}
+const sfx={
+  roll:()=>{for(let i=0;i<7;i++)tone(180+Math.random()*260,.04,i*.09,'square',.1)},
+  bounce:()=>clack(1.3),
+  step:()=>tone(520,.05),
+  back:()=>tone(260,.03,0,'sawtooth',.08),
+  capture:()=>[500,350,200].forEach((f,i)=>tone(f,.15,i*.09,'sawtooth')),
+  home:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.18,i*.09)),
+  win:()=>[523,523,523,698,880,784,1047].forEach((f,i)=>tone(f,.25,i*.14,'square',.12))
+};
+const sndButtons=document.querySelectorAll('.snd');
+const label=()=>sndButtons.forEach(b=>b.textContent=sound?'🔊 Sound on':'🔇 Sound off');
+sndButtons.forEach(b=>b.onclick=()=>{sound=!sound;try{localStorage.setItem('ludo-sound',sound?'on':'off')}catch(e){}label();sfx.step()});
+label();
+// orientation lock needs an installed app or full screen, and a tap to start it
+async function lockPortrait(){
+  try{
+    const installed=matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
+    if(!installed&&matchMedia('(pointer: coarse)').matches&&!document.fullscreenElement)await document.documentElement.requestFullscreen();
+    await screen.orientation.lock('portrait');
+  }catch(e){}
+}
+addEventListener('pointerdown',()=>{if(sound&&(window.AudioContext||window.webkitAudioContext))(audio??=new (window.AudioContext||window.webkitAudioContext)()).resume()});
+lockPortrait();
+$('play').onclick=()=>{lockPortrait();start()};$('cont').onclick=()=>{lockPortrait();resume()};
 $('back').onclick=()=>{reset();show(false)};
 show(false);
 </script>
