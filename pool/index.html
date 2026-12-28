@@ -113,7 +113,7 @@ body.rot dialog{transform:rotate(90deg)}
 <h1><i></i><span>Billiards</span><b></b></h1>
 <div class="cols"><nav id="modes"></nav><div id="opts"></div></div>
 <button class="tool" id="help" aria-label="How to play">?</button>
-<footer><span>v2.3<br><button id="prof" style="pointer-events:auto">👤 Profile · rank <b id="myrank">10</b></button></span><em>Rack ’em up!</em></footer>
+<footer><span>v2.4<br><button id="prof" style="pointer-events:auto">👤 Profile · rank <b id="myrank">10</b></button></span><em>Rack ’em up!</em></footer>
 <dialog id="dset"><h2>Settings</h2><label><input type="checkbox" id="optsnd" checked> Sound effects</label><label><input type="checkbox" id="optguide" checked> Aim guide</label>
 <h3>Controls</h3><label><input type="radio" name="ctl" value="drag" checked> Drag back and release</label><label><input type="radio" name="ctl" value="bar"> Set aim, then pull the cue bar</label><label><input type="checkbox" id="optwheel" disabled> Aiming wheel (cue bar mode)</label>
 <h3>Table</h3><label><input type="checkbox" id="optspin"> Cue ball spin</label><label>Friction <select id="optcloth"><option value="fast">Low (fast)</option><option value="normal" selected>Normal</option><option value="slow">High (slow)</option></select></label><form method="dialog"><button>Done</button></form></dialog>
@@ -532,11 +532,32 @@ function controls(){
 
 const still=document.createElement('canvas'),dpr=()=>Math.min(devicePixelRatio||1,1.5);
 let version=0,shown='';
+// one carpet tile, repeated behind the table (painted only when the table is cached)
+let tile=null;
+function carpetTile(){
+  if(tile)return tile;
+  tile=document.createElement('canvas');tile.width=tile.height=64;
+  const t=tile.getContext('2d');
+  const diamond=(x,y,r,fill,edge)=>{
+    t.beginPath();t.moveTo(x,y-r);t.lineTo(x+r,y);t.lineTo(x,y+r);t.lineTo(x-r,y);t.closePath();
+    if(fill){t.fillStyle=fill;t.fill()}
+    if(edge){t.strokeStyle=edge;t.lineWidth=1.5;t.stroke()}
+  };
+  const dot=(x,y,r,fill)=>{t.beginPath();t.arc(x,y,r,0,7);t.fillStyle=fill;t.fill()};
+  t.fillStyle='#35141f';t.fillRect(0,0,64,64);
+  diamond(32,32,30,'#451b27','#8a6236');          // lattice
+  diamond(32,32,19,'#1f2a3d','#a57a43');          // navy medallion
+  diamond(32,32,9,'#5c2430');dot(32,32,3,'#c29555');
+  for(const [x,y] of [[0,0],[64,0],[0,64],[64,64]]){diamond(x,y,12,'#1f2a3d','#8a6236');dot(x,y,3,'#c29555')}
+  for(let y=0;y<64;y+=2){t.fillStyle='#0002';t.fillRect(0,y,64,1)} // woven threads
+  t.fillStyle='#0004';t.fillRect(0,0,64,64);      // lightly dark
+  return tile;
+}
 function cacheTable(){
   const live=g,k=scale*dpr();
   still.width=c.width;still.height=c.height;g=still.getContext('2d',{alpha:false});
   g.setTransform(k,0,0,k,0,0);
-  g.fillStyle='#000';g.fillRect(0,0,c.width/k,c.height/k);
+  g.fillStyle=g.createPattern(carpetTile(),'repeat');g.fillRect(0,0,c.width/k,c.height/k);
   g.translate(ox+M,oy+M);
   table();
   for(const c of cushions){
@@ -1017,7 +1038,7 @@ menu();reset();orient();requestAnimationFrame(loop);
 <script>
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
- <script>
+<script>
 addEventListener('pointerup', async () => {
   if (!matchMedia('(pointer: coarse) and (orientation: portrait)').matches) return;
   try {
@@ -1026,6 +1047,6 @@ addEventListener('pointerup', async () => {
     await screen.orientation.lock('landscape');
   } catch (e) { console.warn('Landscape lock failed:', e); }
 });
-</script> 
+</script>
 </body>
 </html>
