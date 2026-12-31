@@ -1,0 +1,31 @@
+name: Unpack workbench7.zip
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - workbench/workbench7.zip
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Unzip and delete archive
+        run: |
+          unzip -o workbench/workbench7.zip -d workbench
+          rm workbench/workbench7.zip
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A workbench
+          git commit -m "Unpack workbench7.zip and remove archive"
+          git push
+          
