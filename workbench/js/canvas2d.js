@@ -1,3 +1,4 @@
+import { bounds2d, draw2d } from './parts/advanced.js';
 // Flat 2D view of the workbench: a top-down painter, no WebGL needed.
 // Everything is drawn in BOARD UNITS (x to the right, z down the screen). The caller sets the canvas
 // transform so one unit = K pixels. The 3D scene objects stay the data model: this file only reads them.
@@ -217,7 +218,11 @@ function cap(ctx, c, a) {
   ctx.lineWidth = 0.035; ctx.strokeStyle = '#93c5fd'; ctx.stroke();
   ctx.fillStyle = 'rgba(226,232,240,.85)'; ctx.fillRect(0.34, -0.44, 0.2, 0.88);
   txt(ctx, '−', 0.44, 0, 0.3, '#1e3a8a', 'center', '800'); txt(ctx, '+', -0.44, -0.28, 0.24, '#bfdbfe');
-  txt(ctx, '4700µF', -0.05, 0.1, 0.2, '#dbeafe');
+  {
+    const uf = c.uf != null ? c.uf : 4700;
+    const lab = uf >= 1000 ? (uf / 1000) + 'mF' : uf + 'µF';
+    txt(ctx, lab, -0.05, 0.1, 0.2, '#dbeafe');
+  }
   rr(ctx, -0.5, 0.52, 1.0, 0.1, 0.05); ctx.fillStyle = '#1e293b'; ctx.fill();
   rr(ctx, -0.5, 0.52, Math.max(0.01, 1.0 * a.v), 0.1, 0.05); ctx.fillStyle = '#38bdf8'; ctx.fill();
 }
@@ -232,9 +237,9 @@ function motor(ctx, c, a) {
   ctx.lineWidth = 0.05; ctx.strokeStyle = '#1f2937'; ctx.stroke();
   circle(ctx, 0, 0, 0.58); ctx.fillStyle = '#111827'; ctx.fill();
   ctx.save(); ctx.rotate(spin);
-  for (let i = 0; i < 2; i++) {
-    ctx.save(); ctx.rotate(i * Math.PI / 2); ctx.beginPath(); ctx.ellipse(0, 0, 0.62, 0.15, 0, 0, TAU);
-    ctx.fillStyle = 'rgba(59,130,246,.92)'; ctx.fill(); ctx.lineWidth = 0.025; ctx.strokeStyle = '#bfdbfe'; ctx.stroke(); ctx.restore();
+  for (let i = 0; i < 3; i++) {
+    ctx.save(); ctx.rotate(i * TAU / 3); ctx.beginPath(); ctx.ellipse(0.28, 0, 0.28, 0.12, 0, 0, TAU);
+    ctx.fillStyle = i ? 'rgba(59,130,246,.92)' : '#ef4444'; ctx.fill(); ctx.lineWidth = 0.025; ctx.strokeStyle = '#bfdbfe'; ctx.stroke(); ctx.restore();
   }
   ctx.restore(); circle(ctx, 0, 0, 0.1); ctx.fillStyle = '#e5e7eb'; ctx.fill();
   txt(ctx, 'M', 0.0, 1.05, 0.28, '#94a3b8');
@@ -444,12 +449,19 @@ const BOUNDS = {
   motor: () => [-1.0, -0.85, 1.0, 1.2], buzzer: () => [-0.85, -0.65, 0.85, 0.65], ldr: () => [-0.85, -0.6, 0.85, 0.6], pot: () => [-1.0, -0.85, 1.0, 1.1],
   npn: () => [-0.9, -1.1, 0.9, 0.5], inverter: () => [-1.85, -1.25, 1.85, 1.25], solar: () => [-2.85, -1.85, 2.85, 1.85], cc: () => [-1.95, -1.3, 1.95, 1.85],
   cu: () => [-1.8, -2.0, 1.8, 2.0], jbox: () => [-1.05, -0.29, 1.05, 1.81], socket: c => [-1.25, c.closed ? -3.6 : -1.25, 1.25, 1.25],
-  arduino: () => [-2.65, -1.78, 2.65, 1.78],
+  arduino: () => [-2.65, -1.78, 2.65, 1.78], ...bounds2d,
 };
-export const boundsOf = c => (BOUNDS[c.kind === 'sla' ? 'battery' : c.type] || (() => [-1, -1, 1, 1]))(c);
+// Quarter turns, clockwise as seen from above. turnXZ rotates a point around the part's own centre.
+export const turnXZ = (x, z, r = 0) => [[x, z], [-z, x], [-x, -z], [z, -x]][((r % 4) + 4) % 4];
+export const boundsOf = c => {
+  const b = (BOUNDS[c.kind === 'sla' ? 'battery' : c.type] || (() => [-1, -1, 1, 1]))(c);
+  if (!c.rot) return b;
+  const [ax, az] = turnXZ(b[0], b[1], c.rot), [bx, bz] = turnXZ(b[2], b[3], c.rot);
+  return [Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)];
+};
 export function partHit(c, x, z, m = 0.12) {
   const b = boundsOf(c), p = c.group.position;
-  if (c.type === 'jbox') return Math.hypot(x - p.x, z - (p.z + 0.76)) <= 1.05 + m;     // round: test the circle, not its corners
+  if (c.type === 'jbox') { const [ox, oz] = turnXZ(0, 0.76, c.rot); return Math.hypot(x - p.x - ox, z - p.z - oz) <= 1.05 + m; }     // round: test the circle, not its corners
   return x >= p.x + b[0] - m && x <= p.x + b[2] + m && z >= p.z + b[1] - m && z <= p.z + b[3] + m;
 }
 export function nodeNear(x, z, tol) {
@@ -475,6 +487,7 @@ function leave(n) {
 }
 const layoutKey = () => {                       // changes whenever a part moves, is added, removed or resized
   let h = state.placed.length;
+  for (const c of state.placed) h = (h * 31 + (c.rot || 0)) | 0;
   for (const c of state.placed) h = (h * 31 + Math.round(c.group.position.x * 10) * 7 + Math.round(c.group.position.z * 10) * 13 + (c.closed ? 1 : 0) + Math.round((c.volt || 0) * 3)) | 0;
   return h;
 };
@@ -545,18 +558,26 @@ function drawWires(ctx) {
   const wt = Math.max(0.15, px(2.2));
   state.wires.forEach(w => {
     const pts = routeOf(w), hex = w.mesh?.material?.color?.getHex?.() ?? 0xf59e0b, [core, edge, hi] = WIRE[hex] || [css(hex), css(shade(hex, -0.6)), css(shade(hex, 0.5))];
+    ctx.save();
+    const growing = w.t < 1;
+    if (growing) {   // auto wiring: draw only the part laid so far
+      if (!w.t) return ctx.restore();
+      const len = pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i-1][0], p[1] - pts[i-1][1]) : 0, 0);
+      ctx.setLineDash([len * w.t, len + 10]);
+    }
     tracePath(ctx, pts, 0.45); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.lineWidth = wt + 0.1; ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.stroke();
     ctx.lineWidth = wt; ctx.strokeStyle = edge; ctx.stroke();
     ctx.lineWidth = wt * 0.72; ctx.strokeStyle = core; ctx.stroke();
     ctx.lineWidth = wt * 0.2; ctx.strokeStyle = hi; ctx.globalAlpha = hex === 0x111111 ? 0.9 : 0.55; ctx.stroke(); ctx.globalAlpha = 1;
-    flow(ctx, w, pts, hex);
+    ctx.restore();
+    if (!growing) flow(ctx, w, pts, hex);
   });
 }
 // Moving chevrons show which way current flows: from + to - (conventional current), faster for more current.
 function flow(ctx, w, pts, hex) {
   const ia = IDX.get(w.a), ib = IDX.get(w.b); if (ia === undefined || ib === undefined) return;
-  const I = ((sim.volts[ia] ?? 0) - (sim.volts[ib] ?? 0)) / 0.01, Iac = Math.abs(((sim.acVolts[ia] ?? 0) - (sim.acVolts[ib] ?? 0)) / 0.01);
+  const I = ((sim.volts[ia] ?? 0) - (sim.volts[ib] ?? 0)) / 0.01, Iac = (sim.ac?.(ia, ib) || 0) / 0.01;
   const mag = Math.abs(I); if (mag < 2e-5 && Iac < 2e-5) return;
   const lens = [0]; for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const total = lens[lens.length - 1], gap = Math.max(0.85, px(22));
@@ -579,6 +600,7 @@ function drawNodes(ctx) {
   const tool = state.selectedPart, hot = tool === 'wire' || tool === 'iron' || tool === 'probe';
   const R = Math.max(0.19, px(2.2)), pulse = 0.5 + 0.5 * Math.sin(T * 6);   // grows and shrinks with the zoom, never under ~2 px
   allNodes.forEach(n => {
+    if (n.component.hidden) return;
     const x = n.pos.x, z = n.pos.z, col = n.mesh?.material?.color?.getHex?.() ?? 0x94a3b8, picked = (n.mesh?.material?.emissive?.getHex?.() ?? 0) !== 0 || n === state.solderFirst;
     if (hot) { circle(ctx, x, z, R * (1.9 + pulse * 0.3)); ctx.fillStyle = css(col, 0.13 + 0.07 * pulse); ctx.fill(); }
     if (picked) { circle(ctx, x, z, R * (2.1 + pulse * 0.6)); ctx.lineWidth = R * 0.4; ctx.strokeStyle = css(0xff7a1a, 0.95); ctx.stroke(); }
@@ -600,18 +622,36 @@ function drawGlows(ctx) {
   ctx.restore();
 }
 
+// ================= short-circuit sparks =================
+function drawSparks(ctx) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  (sim.sparks || []).forEach(({ pos: { x, z }, size }) => {
+    const R = size * (0.55 + Math.random() * 0.2);
+    circle(ctx, x, z, R); ctx.fillStyle = rg(ctx, x, z, 0, R, [[0, 'rgba(255,220,120,.9)'], [0.4, 'rgba(255,110,20,.6)'], [1, 'rgba(255,60,0,0)']]); ctx.fill();
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * TAU, far = size * (0.45 + Math.random() * 0.9);
+      line(ctx, x + Math.cos(a) * far * 0.35, z + Math.sin(a) * far * 0.35, x + Math.cos(a) * far, z + Math.sin(a) * far, Math.max(0.06, px(1.2)), i % 3 ? '#ff8a1f' : '#fff3b0');
+    }
+  });
+  ctx.restore();
+}
+
 // ================= the whole frame =================
 const DRAW = {
   battery, sla, led: ledDome, dcbulb: bulb, acbulb: bulb, switch: toggle, switch2: rocker2, inter, button, resistor, diode, cap, node: nodePad, motor,
-  buzzer, ldr, pot, npn, inverter, solar, cc: charger, cu: consumerUnit, jbox: jointBox, socket, arduino,
+  buzzer, ldr, pot, npn, inverter, solar, cc: charger, cu: consumerUnit, jbox: jointBox, socket, arduino, ...draw2d,
 };
 const warned = new Set();
 function drawPart(ctx, c) {
   const key = c.kind === 'sla' ? 'sla' : c.type, fn = DRAW[key];
   if (!fn) return;
-  ctx.save(); ctx.translate(c.group.position.x, c.group.position.z);
+  ctx.save(); ctx.translate(c.group.position.x, c.group.position.z); ctx.rotate((c.rot || 0) * Math.PI / 2);
+  const glows = GL.length;
   try { fn(ctx, c, A(c)); } catch (e) { if (!warned.has(key)) { warned.add(key); console.warn('2D drawing failed for', key, e); } }
   ctx.restore();
+  if (c.rot) for (const g of GL.slice(glows)) {   // lamp glows turn with their part
+    const p = c.group.position, [x, z] = turnXZ(g.x - p.x, g.z - p.z, c.rot); g.x = p.x + x; g.z = p.z + z;
+  }
 }
 function drawBoard(ctx) {
   rr(ctx, -16.8, -11.2, 33.6, 22.4, 0.7); ctx.fillStyle = '#0e1a33'; ctx.fill(); ctx.lineWidth = 0.08; ctx.strokeStyle = '#25365c'; ctx.stroke();
@@ -631,10 +671,11 @@ export function paint(ctx, o) {
   K = o.k; T = o.t; DT = Math.min(o.dt || 0.016, 0.1);
   IDX = new Map(); allNodes.forEach((n, i) => IDX.set(n, i)); GL.length = 0;
   drawBoard(ctx);
-  [...state.placed].sort((a, b) => a.group.position.z - b.group.position.z).forEach(c => drawPart(ctx, c));
+  [...state.placed].sort((a, b) => a.group.position.z - b.group.position.z).forEach(c => c.hidden || drawPart(ctx, c));
   drawGlows(ctx);
   drawWires(ctx);          // wires sit above every part, then the terminals on top of the wires
   drawNodes(ctx);
+  if (o.meter !== null) drawSparks(ctx);   // not in saved thumbnails
   const tool = state.selectedPart;
   if (o.ghost !== false && tool && !['wire', 'iron', 'probe'].includes(tool) && state.ghost) {
     const g = state.ghost.position;

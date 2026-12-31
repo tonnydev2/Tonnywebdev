@@ -1,8 +1,10 @@
+import { openChat, closeChat } from './chat.js';
 // Home screen and its CSS 3D workbench model.
 import { drawLeads } from './meter.js';
 import { cloudConfigured, cloudState, cloudUser, initCloud, listShared, onCloudChange } from './cloud.js';
 import { pictureBlob, blobToDataURL } from './images.js';
 import { accountBar, attachCloud, avatarEl, communitySection, sentSection, sharedSection } from './cloudUI.js';
+import { membersButton } from './members.js';
 import { PROJECTS, guide, readSaves, restore, writeSaves } from './projects.js';
 import { sim, state } from './state.js';
 import { $, el } from './ui.js';
@@ -48,7 +50,7 @@ const PART_NAME = {
   acbulb: 'AC bulb', npn: 'NPN transistor', button: 'Push button', buzzer: 'Buzzer',
   arduino: 'Arduino board', solar: 'Solar panel', cc: 'Charge controller',
   inverter: 'Inverter', cu: 'Consumer unit', jbox: 'Joint box', socket: '13A socket',
-  motor: 'Motor', pot: 'Potentiometer', ldr: 'Light sensor',
+  motor: 'Motor', zener: 'Zener diode', fuse: 'Fuse', transformer: 'Transformer', gate: 'Logic gate', seg7: '7-segment display', ne555: '555 timer', pot: 'Potentiometer', ldr: 'Light sensor',
 };
 
 // One image per project (resized copies of your artwork in images/cards).
@@ -128,6 +130,7 @@ function projectCard(p, onStart) {
 // ==================== Home hub and its pages ====================
 // The hub shows five cards. Each card opens its own page; the Back button (or the phone's back key) returns.
 let view = 'hub';
+let noticeClosed = false;
 const close = () => { $('home').classList.add('hidden'); document.querySelector('nav.tabbar')?.classList.add('hidden'); window.WBSetOrientation?.(true); document.dispatchEvent(new Event('board-opened')); };
 
 function openData(data) {
@@ -177,7 +180,7 @@ function hubPage(h) {
   me.onclick = () => go('account');
   if (u?.username && cloudState() === 'ready') listShared().then(a => { if (a.length) dot.classList.remove('hidden'); }).catch(() => {});
 
-  if (renderer.is2D) {
+  if (renderer.is2D && !noticeClosed) {
     const notice = make('div', 'render-notice', '', h);
     const message = renderer.renderNote || (renderer.hasRenderFailure
       ? '3D could not run smoothly on this device, so the flat 2D view is used.'
@@ -185,6 +188,9 @@ function hubPage(h) {
     make('p', '', message, notice);
     const retry = make('button', '', 'Try 3D', notice);
     retry.onclick = () => $('renderMode').click();
+    const shut = make('button', 'notice-close', '×', notice);
+    shut.type = 'button'; shut.setAttribute('aria-label', 'Close this message');
+    shut.onclick = () => { noticeClosed = true; notice.remove(); };
   }
 
   // hero
@@ -200,6 +206,10 @@ function hubPage(h) {
   if (state.placed.length) { const r = make('button', 'resume-btn', 'Resume your build', copy); r.onclick = close; }
   const chips = make('div', 'hero-chips', '', copy);
   [['cube', '3D bench'], ['bolt', 'Real parts'], ['code', 'Wiring + code']].forEach(([ic, tx]) => { const c = make('span', '', '', chips); icon(c, ic); c.append(tx); });
+
+  // full screen chat
+  const ask = make('button', 'resume-btn', 'Ask the Workbench Helper', copy);
+  ask.onclick = () => { guard(); restoreGuard(); openChat(true); };
 
   // projects
   const row = make('div', 'sec-head', '', h);
@@ -306,6 +316,7 @@ function projectsPage(h) {
 // ---- community ----
 function communityPage(h) {
   pageShell(h, 'Community', 'Builds published by other people. Open one to look around, or save a copy to edit.');
+  if (cloudConfigured) membersButton(h);
   if (!cloudConfigured) return note(h, 'The community is not set up yet.');
   communitySection(h, openData, render, false);
 }
@@ -353,12 +364,15 @@ function go(next) {
 }
 addEventListener('popstate', e => {
   if (!guarded || e.state?.wb !== 'root') return;
+  if (closeChat()) { restoreGuard(); return; }                                 // back closes the chat first
   if ($('home').classList.contains('hidden')) { home(); return; }               // from the board: back goes Home
   if (view !== 'hub') { view = 'hub'; render(); $('home').scrollTop = 0; restoreGuard(); return; }
   toast('Press back again to exit');                                           // on Home: stay on the root entry, the next back leaves
   setTimeout(restoreGuard, 2500);
 });
 document.addEventListener('pointerdown', restoreGuard, true);                  // any tap re-arms the guard
+
+document.addEventListener('wb-show-board', () => { if (!$('home').classList.contains('hidden')) close(); });
 
 export function home() {
   view = 'hub';

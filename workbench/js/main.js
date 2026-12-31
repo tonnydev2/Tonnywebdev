@@ -9,6 +9,7 @@ import { moveJoy } from './joystick.js';
 import { meterState } from './meterProp.js';
 import { updateMeter } from './meter.js';
 import { simulate } from './simulation.js';
+import { updateSparks } from './sparks.js';
 import { state } from './state.js';
 import { $, log, setStatus } from './ui.js';
 import './table.js';
@@ -21,6 +22,7 @@ import './barToggle.js';
 import './interaction.js';
 import './projects.js';
 import './tutorial.js';
+import './datasheet.js';
 
 document.documentElement.classList.toggle('native-shell', Capacitor.isNativePlatform());
 const NativeWorkbench = registerPlugin('Workbench');
@@ -120,6 +122,7 @@ renderer.setAnimationLoop(() => {
   controls.update();
   simulate(dt);
   updateMeter();
+  updateSparks();
   renderer.render(scene, camera);
 });
 

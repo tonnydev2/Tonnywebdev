@@ -44,3 +44,11 @@ The workbench has two drawing modes: the 3D view (WebGL) and a flat top-down 2D 
 - The **2D / 3D** button in the top bar switches by hand. The choice is remembered in `localStorage` under `wbRenderMode` (delete it to go back to automatic).
 - Wires are routed in straight horizontal and vertical lines. Red and black wires show moving arrows for current flow (+ to −, faster for more current).
 - In 2D the view can be moved and zoomed but not turned.
+
+## Workbench Helper: build and fix
+
+The helper works offline and follows rules; it is not a language model.
+
+- `js/builder.js` reads a request, plans the circuit and works out repairs (no screen code).
+- `js/actions.js` applies the plan to the board and keeps one step of undo.
+- Building over an existing board asks first. Built or repaired circuits earn no rank points.

@@ -15,7 +15,7 @@ export function updateMeter() {
   let text = sim.meterMode === 'off' ? '' : '- - -', beep = false;
   if (sim.meterMode !== 'off' && sim.probes.length === 2) {
     const i = allNodes.indexOf(sim.probes[0]), j = allNodes.indexOf(sim.probes[1]);
-    const dc = sim.volts[i] - sim.volts[j] || 0, ac = Math.abs(sim.acVolts[i] - sim.acVolts[j]) || 0;
+    const dc = sim.volts[i] - sim.volts[j] || 0, ac = sim.ac?.(i, j) || 0;
     const kind = sim.meterMode.slice(0, 2), max = Number(sim.meterMode.slice(2));
     const fmt = (x, unit) => Math.abs(x) > max ? 'OL' : x.toFixed(max <= 2 ? 3 : max <= 20 ? 2 : 0) + unit;
     if (kind === 'dv') text = fmt(dc, ' V');

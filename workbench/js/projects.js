@@ -7,7 +7,7 @@ import { allNodes, sim, state } from './state.js';
 import { $, el, setStatus } from './ui.js';
 import { blobToDataURL, canvasToBlob, PICTURE } from './images.js';
 import { captureCanvas, flip } from './view.js';
-import { placeComponent, solderWire } from './workbench.js';
+import { placeComponent, solderWire, rotatePart } from './workbench.js';
 
 // ==================== Home, projects and saving ====================
 export const PROJECTS = [
@@ -31,27 +31,43 @@ export const readSaves = () => {
 };
 let current = null;
 
-function snapshot() {
+export function snapshot() {
   return {
-    parts: state.placed.map(c => ({ t: c.kind || c.type, sun: c.sun, sw: c.sw, x: c.group.position.x, z: c.group.position.z, closed: c.closed, turn: c.turn, volt: c.volt, ohm: c.ohm,
-      color: (c.dome || c.group.getObjectByProperty('isMesh', true))?.material.color.getHex() })),
+    parts: state.placed.map(c => ({ t: c.kind || c.type, sun: c.sun, sw: c.sw, rot: c.rot, x: c.group.position.x, z: c.group.position.z, closed: c.closed, turn: c.turn, mode: c.mode, volt: c.volt, ohm: c.ohm,
+      uf: c.uf, amp: c.amp, primary: c.primary, secondary: c.secondary, ratio: c.ratio, vz: c.vz, rows: c.rows, cols: c.cols, names: c.names, digits: c.digits,
+      color: (m => (Array.isArray(m) ? m[0] : m)?.color?.getHex())((c.dome || c.group.getObjectByProperty('isMesh', true))?.material) })),
     wires: state.wires.map(w => [w.a, w.b].map(n => [state.placed.indexOf(n.component), n.role])),
     code: $('code').value,
   };
 }
 export function restore(data) {
   $('clearBtn').click(); sim.probes = []; drawLeads();
+  sim.fromSave = true;   // saved, shared and community builds earn no rank points
   sim.paint = null; $('alpha').value = 1;
   data.parts.forEach(p => {
     if (p.volt) $('volt').value = p.volt;
     if (p.ohm) $('ohm').value = p.ohm;
+    // restore configurable values so placeComponent picks them up
+    const pv = {};
+    if (p.volt != null) pv.volt = p.volt;
+    if (p.ohm != null) pv.ohm = p.ohm;
+    if (p.uf != null) pv.uf = p.uf;
+    if (p.amp != null) pv.amp = p.amp;
+    if (p.primary != null) pv.primary = p.primary;
+    if (p.secondary != null) pv.secondary = p.secondary;
+    if (p.vz != null) pv.vz = p.vz;
+    ['rows','cols','digits'].forEach(k => { if (p[k] != null) pv[k] = p[k]; });
+    if (Object.keys(pv).length) state.pendingValues[p.t] = { ...(state.pendingValues[p.t] || {}), ...pv };
     placeComponent(p.t, new THREE.Vector3(p.x, 0, p.z));
     const c = state.placed.at(-1);
+    if (p.rot) rotatePart(c, p.rot);
     // Some parts use several materials or one without a colour: skip those instead of failing the whole build.
     const mesh = c.dome || c.group.getObjectByProperty('isMesh', true);
     const mat = Array.isArray(mesh?.material) ? mesh.material[0] : mesh?.material;
     if (Number.isFinite(p.color)) { mat?.color?.setHex(p.color); c.light?.color?.setHex(p.color); }
+    if (p.names) c.names = [...p.names];
     if (p.sun !== undefined) c.sun = p.sun;
+    if (p.mode !== undefined) c.mode = p.mode;
     if (p.sw) { c.sw = p.sw; leversUpdate(c); }
     if (p.turn !== undefined && c.type === 'pot') { c.turn = p.turn; c.pivot.rotation.y = (0.5 - p.turn) * 4.7; }
     if (p.closed && c.type !== 'button') flip([c]);

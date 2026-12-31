@@ -1,5 +1,7 @@
 // Home-screen pieces for the cloud: account bar, per-save cloud actions, Shared with me, Community.
 // All text from other users goes in with textContent, never innerHTML.
+import { pointsOf, tag } from './cloud.js';
+import { getScore } from './score.js';
 import {
   addShare, cloudConfigured, cloudOffline, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, recordViews, setLike, uploadAvatar, removeAvatar, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
   listShares, removeShare, reportBuild, saveUsername, saveDetails, sendCode, setVisibility, signOut, uploadBuild, verifyCode, LEVELS, PLANS,
@@ -123,8 +125,8 @@ function profileCard(box, u, rerender, offline = false) {
   const head = div('profile-head', card);
   head.appendChild(avatarEl(u.avatar, u.name || u.username, 'profile-avatar'));
   const id = div('profile-id', head);
-  const b = document.createElement('b'); b.textContent = u.name || '@' + u.username; id.appendChild(b);
-  const sub = document.createElement('span'); sub.textContent = u.name ? '@' + u.username : 'Add your name below'; id.appendChild(sub);
+  const b = document.createElement('b'); b.textContent = u.name || tag(u.username); id.appendChild(b);
+  const sub = document.createElement('span'); sub.textContent = u.name ? tag(u.username) : 'Add your name below'; id.appendChild(sub);
   const photo = div('photo-actions', id), photoMsg = div('cloud-msg', card);
   const pick = document.createElement('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; photo.appendChild(pick);
   const change = btn(u.avatar ? 'Change photo' : 'Add photo', photo, () => pick.click(), 'photo-btn');
@@ -135,10 +137,12 @@ function profileCard(box, u, rerender, offline = false) {
   const form = document.createElement('div'); form.style.display = 'block'; card.appendChild(form);
   const msg = div('cloud-msg', card);
   const name = labelled(form, 'Name', field(form, 'text', 'Your name', { maxLength: 60, value: u.name, autocomplete: 'name', autocapitalize: 'words' }), 'Shown in bold beside your username on public builds and posts.');
-  labelled(form, 'Username', field(form, 'text', '', { value: '@' + u.username, readOnly: true }), 'Shown in the community and on builds you share.');
+  labelled(form, 'Username', field(form, 'text', '', { value: tag(u.username), readOnly: true }), 'Shown in the community and on builds you share.');
   labelled(form, 'Email', field(form, 'email', '', { value: u.email || '', readOnly: true }), 'Private. Used only to sign you in.');
-  const level = labelled(form, 'Level', levelSelect(u.level));
-  const save = btn('Save profile', form, () => run(save, msg, async () => { await saveDetails({ name: name.value, level: level.value }); say(msg, 'Profile saved.', true); }), 'home-btn small');
+  const local = getScore(), points = pointsOf(u.username) ?? local.points, rank = document.createElement('input');
+  rank.readOnly = true; rank.value = `${points >= 300 ? 'Master' : points >= 100 ? 'Intermediate' : 'Beginner'} (${points})`;
+  labelled(form, 'Level and rank points', rank);
+  const save = btn('Save profile', form, () => run(save, msg, async () => { await saveDetails({ name: name.value, level: u.level }); say(msg, 'Profile saved.', true); }), 'home-btn small');
   const act = div('profile-actions', card);
   const out = btn('Sign out', act, () => signOut());
   if (offline) {
@@ -221,7 +225,7 @@ function sharePanel(panel, buildId, msg) {
     list.replaceChildren();
     if (!rows.length) { const p = document.createElement('span'); p.className = 'acct-text'; p.textContent = 'Not shared with anyone yet.'; list.appendChild(p); }
     rows.forEach(r => {
-      const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = '@' + r.username + ' ';
+      const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tag(r.username) + ' ';
       const x = btn('✕', chip, () => run(x, msg, async () => { await removeShare(buildId, r.userId); await refresh(); }), 'chip-x');
       x.setAttribute('aria-label', 'Stop sharing with ' + r.username);
       list.appendChild(chip);
@@ -237,7 +241,7 @@ function caption(post, p, kind, msg) {
   cap.appendChild(avatarEl(p.avatar, p.author, 'avatar-sm'));
   const author = div('post-author', cap);
   const name = document.createElement('strong'); name.className = 'post-name'; name.textContent = p.authorName || p.author; author.appendChild(name);
-  const by = document.createElement('span'); by.className = 'post-by'; by.textContent = '@' + p.author; author.appendChild(by);
+  const by = document.createElement('span'); by.className = 'post-by'; by.textContent = tag(p.author); author.appendChild(by);
   const date = fmtDate(p.date);
   if (date) { const d = document.createElement('span'); d.className = 'post-date'; d.textContent = date; cap.appendChild(d); }
   const v = document.createElement('span'); v.className = 'post-views'; v.textContent = '👁 ' + (p.views ?? 0); v.title = 'Views'; cap.appendChild(v);
@@ -268,9 +272,14 @@ function remoteRow(list, b, { open, rerender, msg, canReport, showWho = true }) 
   if (pic) { pic.className = 'post-image'; pic.alt = ''; pic.loading = 'lazy'; pic.decoding = 'async'; pic.src = b.image; pic.onerror = () => pic.remove(); list.appendChild(pic); }
   const row = div('save-row', list);
   const counted = () => { if (!b.mine && b.views !== null && b.views !== undefined) recordViews('build', [b.id]); };
+  // In the community feed a view counts as soon as the post is on screen
+  if (!showWho && typeof IntersectionObserver !== 'undefined') {
+    const seen = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { seen.disconnect(); counted(); } }, { threshold: 0.6 });
+    seen.observe(row);
+  }
   const load = btn(b.name, row, () => run(load, msg, async () => { const r = await fetchBuild(b.id); counted(); open(r.data); }), 'save-load');
   if (pic) pic.onclick = () => load.click();
-  if (showWho) { const who = document.createElement('span'); who.className = 'who'; who.textContent = '@' + b.author; row.appendChild(who); }
+  if (showWho) { const who = document.createElement('span'); who.className = 'who'; who.textContent = tag(b.author); row.appendChild(who); }
   const copy = btn('Save a copy', row, () => run(copy, msg, async () => {
     const r = await fetchBuild(b.id); counted();
     const saves = readSaves();
@@ -375,11 +384,11 @@ export function sentSection(parent, open) {
       const byline = div('post-caption', item);
       byline.appendChild(avatarEl(owner.avatar, owner.name || owner.username, 'avatar-sm'));
       if (owner.name) { const name = document.createElement('span'); name.className = 'post-name'; name.textContent = owner.name; byline.appendChild(name); }
-      const username = document.createElement('span'); username.className = 'post-by'; username.textContent = '@' + owner.username; byline.appendChild(username);
+      const username = document.createElement('span'); username.className = 'post-by'; username.textContent = tag(owner.username); byline.appendChild(username);
       const to = div('cloud-row', item);
       const label = document.createElement('span'); label.className = 'acct-text'; label.textContent = 'Shared with'; to.appendChild(label);
       b.to.forEach(r => {
-        const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = '@' + r.username + ' ';
+        const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tag(r.username) + ' ';
         const x = btn('✕', chip, () => run(x, msg, async () => { await removeShare(b.id, r.userId); b.to = b.to.filter(t => t !== r); draw(items.filter(i => i.to.length)); }), 'chip-x');
         x.disabled = cloudOffline();
         x.setAttribute('aria-label', 'Stop sharing with ' + r.username);

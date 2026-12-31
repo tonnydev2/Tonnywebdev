@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { checkCircuit } from './circuit.js';
 import { camera, controls, renderer, scene } from './core.js';
 import { nodeNear, partHit, wireHit } from './canvas2d.js';
+import { tapKeypad } from './parts/keypad.js';
 import { drawLeads } from './meter.js';
 import { allNodes, sim, state } from './state.js';
 import { setStatus } from './ui.js';
 import { flip, switches, view } from './view.js';
-import { highlightFirst, nearestPad, placeComponent, solderWire, wireGeometry } from './workbench.js';
+import { highlightFirst, nearestPad, placeComponent, rotatePart, solderWire, wireGeometry } from './workbench.js';
 
 // ==================== Interaction ====================
 const raycaster = new THREE.Raycaster();
@@ -71,7 +72,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   }
 });
 
-let down = null, holdTimer;
+let down = null, holdTimer, lastTap = null;
 
 // ---------- drag to move ----------
 let drag = null;
@@ -156,6 +157,25 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     return;
   }
   if (!state.selectedPart) {
+    // Double tap on a part turns it 90 degrees (not in View project, where taps operate switches).
+    const part = !view.active && state.placed.find(hits), now = performance.now();
+    if (part && lastTap?.c === part && now - lastTap.time < 350) {
+      const t = lastTap; lastTap = null;
+      // put back whatever the first tap changed, before the part moves
+      if (part.type === 'pot' && part.turn !== t.turn) { part.turn = t.turn; part.pivot.rotation.y = (0.5 - t.turn) * 4.7; }
+      else if (part.type === 'solar') part.sun = t.sun;
+      else if (part.type === 'gate' || part.type === 'transformer') part.mode = t.mode;
+      else if (['switch', 'switch2', 'inter', 'socket', 'ldr'].includes(part.type) && part.closed !== t.closed) flip([part]);
+      else if (part.type === 'cu' && String(part.sw) !== t.sw) flip([part], t.point);
+      rotatePart(part);
+      drawLeads(); checkCircuit();
+      return;
+    }
+    lastTap = part ? { c: part, time: now, turn: part.turn, sun: part.sun, mode: part.mode, closed: part.closed, sw: String(part.sw),
+      point: part.type !== 'cu' ? null : renderer.is2D ? boardPoint().setY(0.3) : raycaster.intersectObject(part.group, true)[0]?.point } : null;
+    let key = renderer.is2D ? boardPoint() : null;
+    if (!key) key = raycaster.intersectObjects(state.placed.filter(c => c.type === 'keypad').map(c => c.face))[0]?.point;
+    if (key && tapKeypad(state.placed, key.x, key.z)) return;
     const sw = switches().find(hits);
     if (sw) flip([sw], renderer.is2D ? boardPoint().setY(0.3) : raycaster.intersectObject(sw.group, true)[0].point);
     return;

@@ -1,4 +1,5 @@
 // Placing parts, soldering wires, the soldering iron and node highlighting.
+import { turnXZ } from './canvas2d.js';
 import * as THREE from 'three';
 import { checkCircuit } from './circuit.js';
 import { scene } from './core.js';
@@ -8,6 +9,7 @@ import { label } from './parts/helpers.js';
 import { allNodes, sim, state } from './state.js';
 import { pads } from './table.js';
 import { log } from './ui.js';
+import { getPending } from './valuePicker.js';
 
 // ==================== Ghost trail for wire ====================
 let wireGhost = null;
@@ -23,6 +25,21 @@ export function clearSelection() {
   if (state.iron) { state.iron.group.position.set(19.4, 0.45, 4); state.iron.group.rotation.set(0, 0, -1.2); }
 }
 
+// Turn a part by quarter turns, taking its terminals and wires with it.
+export function rotatePart(c, quarters = 1) {
+  c.rot = ((c.rot || 0) + quarters) % 4;
+  c.group.rotation.y = -c.rot * Math.PI / 2;
+  const p = c.group.position, moved = allNodes.filter(n => n.component === c);
+  moved.forEach(n => {
+    const [x, z] = turnXZ(n.pos.x - p.x, n.pos.z - p.z, quarters);
+    n.pos.x = p.x + x; n.pos.z = p.z + z; n.mesh.position.copy(n.pos);
+  });
+  state.wires.filter(w => moved.includes(w.a) || moved.includes(w.b)).forEach(w => {
+    w.mesh.geometry.dispose();
+    w.mesh.geometry = wireGeometry(w.a, w.b);
+  });
+}
+
 // Place a component at a board position
 
 export function placeComponent(type, pos) {
@@ -31,19 +48,56 @@ export function placeComponent(type, pos) {
   else if (type === 'led') built = buildLED();
   else if (type === 'switch') built = buildSwitch();
   else if (type === 'resistor') built = buildResistor();
-  else if (extra[type]) built = extra[type]();
+  else if (extra[type]) built = extra[type](getPending(type));
   else return;
   built.kind = type;
-  if (type === 'battery') { built.volt = +document.getElementById('volt').value; skinBattery(built); }
-  if (type === 'resistor') { built.ohm = +document.getElementById('ohm').value; label(built.group, built.ohm < 1000 ? built.ohm + 'Ω' : built.ohm / 1000 + 'k', 0, 0.55, 0); }
+  const vals = getPending(type);
+  if (type === 'battery') {
+    built.volt = vals.volt != null ? vals.volt : 9;
+    skinBattery(built);
+  }
+  if (type === 'resistor') {
+    built.ohm = vals.ohm != null ? vals.ohm : 220;
+    label(built.group, built.ohm < 1000 ? built.ohm + 'Ω' : built.ohm / 1000 + 'k', 0, 0.55, 0);
+  }
+  if (type === 'cap') {
+    built.uf = vals.uf != null ? vals.uf : 4700;
+    built.farad = built.uf * 1e-6;
+    label(built.group, built.uf >= 1000 ? (built.uf / 1000) + 'mF' : built.uf + 'µF', 0, 0.55, 0);
+  }
+  if (type === 'fuse') {
+    built.amp = vals.amp != null ? vals.amp : 0.5;
+    built.blown = false;
+    built.heat = 0;
+    label(built.group, built.amp + 'A', 0, 0.4, 0);
+  }
+  if (type === 'transformer') {
+    built.primary = vals.primary != null ? vals.primary : 100;
+    built.secondary = vals.secondary != null ? vals.secondary : 20;
+    // turns ratio Ns/Np used by the solver
+    built.ratio = built.secondary / built.primary;
+    label(built.group, `${built.primary}:${built.secondary}`, 0, 1.2, 0);
+  }
+  if (type === 'pot') {
+    built.ohm = vals.ohm != null ? vals.ohm : 10000;
+  }
+  if (type === 'zener') {
+    built.vz = vals.vz != null ? vals.vz : 5.1;
+    label(built.group, built.vz + 'V', 0, 0.4, 0);
+  }
   if (type === 'led') { built.dome.material.color.setHex(sim.bulbColor); built.light.color.setHex(sim.bulbColor); }
 
   const body = built.dome || built.group.getObjectByProperty('isMesh', true);
   const alpha = +document.getElementById('alpha').value;
   if (body && (sim.paint !== null || alpha < 1)) {
-    body.material = body.material.clone();
-    if (sim.paint !== null) body.material.color.setHex(sim.paint);
-    if (alpha < 1) { body.material.transparent = true; body.material.opacity = alpha; }
+    // Some parts (the Arduino board) use a list of materials, so handle one or many.
+    const restyle = m => {
+      const copy = m.clone();
+      if (sim.paint !== null && copy.color && !copy.map) copy.color.setHex(sim.paint);
+      if (alpha < 1) { copy.transparent = true; copy.opacity = alpha; }
+      return copy;
+    };
+    body.material = Array.isArray(body.material) ? body.material.map(restyle) : restyle(body.material);
   }
   // snap to nearest pad
   const snapped = nearestPad(pos);
