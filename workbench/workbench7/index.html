@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Electrical Workbench</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a1226">
+<meta name="description" content="A 3D electronics workbench: build circuits, program an Arduino and test your designs.">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="A 3D electronics workbench simulator. Place batteries, switches, bulbs, motors and other parts on a wooden table, wire them into circuits, program an Arduino-style board and test them with a multimeter. A virtual breadboard-style circuit building game.">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "@capacitor/core": "./vendor/capacitor/core/index.js",
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <div id="stage">
+<header id="topbar">
+  <div class="appname">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0f6cbd"/><path d="M13.2 3.8 6.8 13h4.6l-.8 7.2 6.6-9.4h-4.6z" fill="#fff"/></svg>
+    <span>Electrical Workbench</span>
+  </div>
+  <nav id="cmds" aria-label="Commands">
+    <button class="cmd" id="homeBtn" title="Home — projects and saved builds"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg><span>Home</span></button>
+    <button class="cmd" id="askBtn" title="Ask the Workbench Helper" aria-label="Ask the Workbench Helper"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 10.500h8"/></svg><span>Ask</span></button>
+    <button class="cmd" id="saveBtn" title="Save this build"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg><span>Save</span></button>
+    <button class="cmd hidden" id="renderMode" title="Switch to 2D canvas"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></svg><span>2D</span></button>
+    <i class="sep"></i>
+    <button class="cmd" id="toggle" aria-pressed="false" title="Parts tray"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13.5h18"/><path d="M10.5 12v3h3v-3"/></svg><span>Parts</span></button>
+    <button class="cmd" id="datasheetBtn" title="Datasheets" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg><span>Datasheet</span></button>
+    <button class="cmd" id="meterBtn" title="Multimeter"><svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><rect x="8" y="5.5" width="8" height="4" rx="1"/><circle cx="12" cy="15" r="3.2"/><path d="M12 15l1.6-1.6"/></svg><span>Multimeter</span></button>
+    <button class="cmd" id="boardBtn" title="Whiteboard" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="m7 13 3-4 3 3 4-5M12 17v3M8 21h8"/></svg><span>Whiteboard</span></button>
+    <button class="cmd" id="codeBtn" title="Arduino code"><svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m13.5 5-3 14"/></svg><span>Code</span></button>
+    <i class="sep"></i>
+    <button class="cmd" id="viewBtn" title="View project"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View project</span></button>
+    <button class="cmd" id="rotBtn" title="Rotate the screen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="m4 5 3 3-3 3"/><rect x="8" y="9" width="12" height="9" rx="2"/></svg><span>Portrait</span></button>
+    <button class="cmd" id="helpBtn" title="Show the tutorial again"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><path d="M12 17h.01"/></svg><span>Help</span></button>
+    <button class="cmd stop hidden" id="done" title="Put the tool down"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6m0-6-6 6"/></svg><span class="keep"></span></button>
+  <button id="barToggle" type="button" aria-expanded="true" aria-controls="cmds" title="Hide top bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+  </nav>
+</header>
+
+<div id="meter" class="hidden">
+  <button id="closeMeter" aria-label="Close multimeter">✕</button>
+  <div class="faceplate">
+    <div class="lcd-frame">
+      <div class="lcd-header"><span class="brand">UNI-T</span><span class="ncv">NCV</span><span class="model">UT33D+</span></div>
+      <div class="lcd-screen" id="lcdScreen">
+        <div class="lcd-top-row"><span id="lcdFlag"></span><span id="lcdUnit"></span></div>
+        <div class="lcd-main-row">
+          <div class="lcd-left-indicators"><span id="lcdMode"></span></div>
+          <div class="lcd-digits" id="lcd"></div>
+        </div>
+        <div class="lcd-bar-graph">
+          <div class="bar-seg tiny"></div><div class="bar-seg small"></div><div class="bar-seg"></div><div class="bar-seg"></div><div class="bar-seg"></div><div class="bar-seg small"></div><div class="bar-seg tiny"></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls-row">
+      <div class="btn-col"><span class="btn-label">HOLD/SELECT</span><button class="btn-yellow" id="holdBtn" aria-label="Hold reading"></button></div>
+      <div class="btn-col"><span class="btn-label">PROBES</span><button class="btn-red" id="probe" aria-label="Connect probes"></button></div>
+      <div class="btn-blue-wrap"><span class="sun-icon">☀</span><button class="btn-blue" id="lightBtn" aria-label="Backlight"></button></div>
+    </div>
+    <div class="dial-section" id="dial">
+      <div class="dial-knob" id="knob"><div class="dial-pointer" id="needle"></div><div class="dial-center-cap"></div></div>
+    </div>
+    <div class="jacks-section">
+      <div class="jack-col"><span class="jack-title">10A MAX</span><div class="jack-hole"></div><span class="warn-triangle">▲</span><span class="jack-subtext">FUSED<br>250V Max<br>10 sec Max</span></div>
+      <div class="jack-col"><span class="jack-title com">COM</span><button class="jack-hole" data-jack="black" aria-label="COM jack (black probe)"></button><span class="jack-subtext" style="visibility:hidden;">.</span></div>
+      <div class="jack-col"><span class="jack-title">VΩmA</span><button class="jack-hole" data-jack="red" aria-label="VΩmA jack (red probe)"></button><span class="warn-triangle">▲</span><span class="jack-subtext">FUSED<br>250mA Max<br>CAT II 600V</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="editor" class="hidden">
+  <div class="ed-head"><b>sketch.ino</b><span id="msg"></span><button id="upload">⬆ Upload</button></div>
+  <textarea id="code" spellcheck="false" autocapitalize="off" autocorrect="off">void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}</textarea>
+  <div class="ed-sub">Serial monitor</div>
+  <pre id="serial"></pre>
+</div>
+
+<div id="splash"><div class="stage"></div>Electrical Workbench<span></span></div>
+<div id="home" class="hidden"></div>
+<details id="guide" class="hidden" open></details>
+
+<div id="joy"><div id="joyKnob"></div></div>
+
+<aside id="tray" aria-label="Parts tray" aria-hidden="true">
+  <div class="tray-head">
+    <div><b>Parts tray</b><small>Pick a part, then tap the board.</small></div>
+    <button class="icon-btn" id="trayClose" aria-label="Close parts tray"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div id="ui">
+    <button data-part="battery">🔋 Battery (9V)</button>
+    <button data-part="led">💡 LED (red)</button>
+    <button data-part="switch">🎚️ 1-gang 1-way switch</button>
+    <button data-part="resistor">▭ Resistor</button>
+    <button data-part="switch2">🔀 1-gang 2-way switch</button>
+    <button data-part="inter">✖️ Intermediate switch</button>
+    <button data-part="motor">⚙️ Motor</button>
+    <button data-part="transformer">🧲 Transformer</button>
+    <button data-part="zener">⚡ Zener</button>
+    <button data-part="fuse">🧯 Fuse</button>
+    <button data-part="gate">🔣 Logic gate</button>
+    <button data-part="seg7">8️⃣ 7-segment display</button>
+    <button data-part="keypad">⌨️ Keypad</button>
+    <button data-part="kbc">🔲 Key chip</button>
+    <button data-part="mdisplay">🔢 Digit display</button>
+    <button data-part="ne555">⏱️ 555 timer</button>
+    <button data-part="diode">▶| Diode</button>
+    <button data-part="cap">🛢️ Capacitor</button>
+    <button data-part="node">🔘 Add node</button>
+    <button data-part="dcbulb">💡 DC bulb (9V)</button>
+    <button data-part="acbulb">💡 AC bulb (230V)</button>
+    <button data-part="inverter">🔁 Inverter</button>
+    <label class="hidden">Battery volts <select id="volt"><option>1.5</option><option>3</option><option>6</option><option selected>9</option><option>12</option></select></label>
+    <label class="hidden">Resistor Ω <select id="ohm"><option>100</option><option selected>220</option><option>470</option><option>1000</option><option>10000</option></select></label>
+    <div id="colors">Colour for new LEDs and bulbs<br></div>
+    <button data-part="arduino">🟦 Arduino board</button>
+    <button data-part="pot">🎛️ Potentiometer</button>
+    <button data-part="npn">🔺 NPN transistor</button>
+    <button data-part="buzzer">🔔 Buzzer</button>
+    <button data-part="ldr">🌞 Light sensor</button>
+    <button data-part="solar">☀️ Solar module</button>
+    <button data-part="cc">🎛️ Charge controller</button>
+    <button data-part="sla">🔋 12V battery</button>
+    <button data-part="cu">🏠 Consumer unit</button>
+    <button data-part="jbox">📦 Joint box</button>
+    <button data-part="socket">🔌 13A socket</button>
+    <button data-part="button">⏺️ Push button</button>
+    <button data-part="wire">〰️ Wire</button>
+    <hr>
+    <button id="solderBtn">🔥 Soldering Iron</button>
+    <button id="clearBtn">🗑️ Clear Board</button>
+  </div>
+</aside>
+
+<div id="status">Open the parts tray and pick a part. Tap a switch to flip it.</div>
+<div id="log" class="hidden"></div>
+  </div>
+<style>
+#wboard{position:absolute;inset:var(--bar) 0 0 0;z-index:9;display:flex;flex-direction:column;background:#e5e7eb;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));gap:8px;box-sizing:border-box}
+body.bar-hidden #wboard{top:0;padding-top:52px}
+#wboard[hidden]{display:none}
+#wbArea{position:relative;flex:1;min-height:0;background:#fff;border:6px solid #9ca3af;border-radius:10px;overflow:hidden}
+#wbCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.wbText{position:absolute;border:1px dashed #6b7280;touch-action:none}
+.wbText textarea{width:100%;height:100%;box-sizing:border-box;border:0;background:transparent;resize:none;padding:4px;font-family:sans-serif;line-height:1.2;touch-action:none}
+.wbText i{position:absolute;width:28px;height:28px;border-radius:50%;background:#0f6cbd;color:#fff;font:16px/28px sans-serif;text-align:center;font-style:normal;touch-action:none;cursor:pointer}
+#wbPen{position:absolute;top:8px;left:8px;z-index:3;width:44px;height:44px;border:1px solid #9ca3af;border-radius:10px;background:#fff;font-size:22px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+#wbTools{position:absolute;top:58px;left:8px;z-index:3;display:grid;grid-template-columns:repeat(3,auto);gap:6px;max-height:calc(100% - 66px);overflow:auto;padding:8px;background:#f3f4f6;border:1px solid #9ca3af;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#wbTools[hidden]{display:none}
+#wbTools button{min-width:40px;height:40px;padding:0 10px;border:1px solid #9ca3af;border-radius:8px;background:#fff;color:#111827;font:inherit;font-size:13px}
+#wbTools button[aria-pressed="true"]{outline:3px solid #0f6cbd;outline-offset:-1px}
+#wbTools .dot{width:34px;height:34px;min-width:34px;padding:0;place-self:center;border-radius:50%}
+.wbText:not(.sel){border-color:transparent}
+.wbText:not(.sel) i{display:none}
+</style>
+<div id="wboard" hidden role="dialog" aria-label="Whiteboard">
+  <div id="wbArea"><canvas id="wbCanvas"></canvas>
+    <button type="button" id="wbPen" title="Drawing tools" aria-label="Drawing tools" aria-expanded="false">✏️</button>
+    <div id="wbTools" hidden></div>
+  </div>
+</div>
+<script>
+// Whiteboard. The drawing is stored inside the circuit's save as data.board.
+(() => {
+  const $ = id => document.getElementById(id);
+  $('stage').appendChild($('wboard'));   // inside the stage, so it rotates with the wiring board
+  const board = $('wboard'), cv = $('wbCanvas'), ctx = cv.getContext('2d'), bar = $('wbTools');
+  const PENS = { Pen: [3, 1], Marker: [8, 1], Highlighter: [20, .35], Line: [4, 1], Eraser: [28, 1], Circle: [3, 1], Curve: [3, 1], Text: [0, 1] };
+  const COLORS = { Black: '#111827', Red: '#dc2626', Blue: '#2563eb', Green: '#16a34a', Orange: '#ea580c', Purple: '#7c3aed' };
+  let data = { w: 0, h: 0, s: [] }, removed = null, live = null, pen = 'Pen', color = COLORS.Black, k = 1, saving = false, pending = null, sel = null;
+  const area = $('wbArea'), boxes = new Map();
+  // Pointer position on the board, also when the screen is turned 90 degrees.
+  const local = e => { const r = cv.getBoundingClientRect(); return document.body.classList.contains('rotated') ? [e.clientY - r.top, r.right - e.clientX] : [e.clientX - r.left, e.clientY - r.top]; };
+  const grow = () => { data.w = Math.max(data.w, cv.clientWidth); data.h = Math.max(data.h, cv.clientHeight); };
+  const cancel = () => { if (pending) { data.s = data.s.filter(t => t !== pending.item); pending = null; draw(); } };
+
+  const menu = open => { bar.hidden = !open; $('wbPen').setAttribute('aria-expanded', String(open)); };
+  // Show edit buttons on one box only. Empty boxes are removed once left.
+  function select(t) {
+    if (sel && sel !== t) {
+      boxes.get(sel)?.firstChild.blur();
+      if (!sel.v.trim()) data.s = data.s.filter(x => x !== sel);
+    }
+    sel = t; draw();
+  }
+  $('wbPen').onclick = () => { select(null); menu(bar.hidden); };
+  function textBox(t) {
+    const el = document.createElement('div'); el.className = 'wbText';
+    el.innerHTML = '<textarea placeholder="Type here" aria-label="Board text"></textarea><i title="Move" style="left:-14px;top:-14px">✥</i><i title="Delete" style="right:-14px;top:-14px">×</i><i title="Resize" style="right:-14px;bottom:-14px">⤡</i>';
+    const [area_, move, del, size] = el.children, pts = new Map();
+    area_.value = t.v; area_.oninput = () => { t.v = area_.value; };
+    del.onclick = () => { data.s.splice(data.s.indexOf(t), 1); draw(); };
+    let start = null;
+    const begin = mode => {
+      const a = [...pts.values()];
+      start = a.length ? { mode: a.length > 1 ? 'pinch' : mode, a, d: a.length > 1 ? Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) : 0, ...t } : null;
+    };
+    el.addEventListener('pointerdown', e => {
+      menu(false); select(t);
+      if (e.target === del) return;
+      pts.set(e.pointerId, local(e));
+      const mode = e.target === move ? 'move' : e.target === size ? 'size' : '';
+      if (mode || pts.size > 1) { e.preventDefault(); el.setPointerCapture(e.pointerId); }
+      begin(mode);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, local(e));
+      if (!start) return;
+      const [a, b] = [...pts.values()], dx = (a[0] - start.a[0][0]) / k, dy = (a[1] - start.a[0][1]) / k;
+      if (start.mode === 'move') { t.x = Math.round(start.x + dx); t.y = Math.round(start.y + dy); }
+      else if (start.mode === 'size') { t.w = Math.round(Math.max(60, start.w + dx)); t.h = Math.round(Math.max(36, start.h + dy)); }
+      else if (start.mode === 'pinch' && b) {
+        // Each direction follows how far the fingers spread in that direction.
+        const spread = (q, r, i) => Math.abs(q[i] - r[i]) / k;
+        t.w = Math.round(Math.max(60, start.w + spread(a, b, 0) - spread(start.a[0], start.a[1], 0)));
+        t.h = Math.round(Math.max(36, start.h + spread(a, b, 1) - spread(start.a[0], start.a[1], 1)));
+      } else return;
+      draw();
+    });
+    const end = e => { pts.delete(e.pointerId); start = null; };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    area.appendChild(el); return el;
+  }
+  function syncText() {
+    const items = data.s.filter(t => t.t === 'Text');
+    boxes.forEach((el, t) => { if (!items.includes(t)) { el.remove(); boxes.delete(t); } });
+    items.forEach(t => {
+      if (!boxes.has(t)) boxes.set(t, textBox(t));
+      const el = boxes.get(t);
+      el.classList.toggle('sel', t === sel);
+      Object.assign(el.style, { left: t.x * k + 'px', top: t.y * k + 'px', width: t.w * k + 'px', height: t.h * k + 'px' });
+      Object.assign(el.firstChild.style, { fontSize: t.f * k + 'px', color: t.c });
+    });
+  }
+
+  function draw() {
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (!w) return;
+    const d = devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    k = data.w ? Math.min(1, w / data.w, h / data.h) : 1;   // shrink to fit smaller screens
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(d * k, 0, 0, d * k, 0, 0); ctx.lineCap = ctx.lineJoin = 'round';
+    syncText();
+    for (const t of data.s) {
+      if (t.t === 'Text') continue;
+      const [size, alpha] = PENS[t.t] || PENS.Pen, p = t.p;
+      ctx.globalCompositeOperation = t.t === 'Eraser' ? 'destination-out' : 'source-over';
+      ctx.globalAlpha = alpha; ctx.lineWidth = size; ctx.strokeStyle = t.c;
+      ctx.beginPath();
+      if (t.t === 'Circle') { ctx.arc(p[0], p[1], Math.max(1, Math.hypot(p[2] - p[0], p[3] - p[1])), 0, 7); ctx.stroke(); ctx.fillStyle = t.c; ctx.fillRect(p[0] - 2, p[1] - 2, 4, 4); continue; }
+      ctx.moveTo(p[0], p[1]);
+      if (t.t === 'Curve' && p.length > 4) ctx.quadraticCurveTo(p[4], p[5], p[2], p[3]);
+      else {
+        if (p.length === 2) ctx.lineTo(p[0] + .1, p[1]);
+        for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+      }
+      ctx.stroke();
+    }
+  }
+  const point = e => local(e).map(v => Math.round(v / k));
+  // Preview of the next circle or curve point.
+  function shape([x, y]) {
+    const p = pending.item.p;
+    if (pending.step === 1) p.splice(2, 2, x, y);
+    else p.splice(4, 2, Math.round(2 * x - (p[0] + p[2]) / 2), Math.round(2 * y - (p[1] + p[3]) / 2));
+    draw();
+  }
+  function commit() {
+    if (pending.item.t === 'Curve' && pending.step === 1) pending.step = 2; else pending = null;
+  }
+  let down = null;
+  cv.onpointerdown = e => {
+    if (live || down) return;
+    menu(false);
+    if (sel) return select(null);   // this tap only puts the text box away
+    cv.setPointerCapture(e.pointerId); grow(); removed = null;
+    const at = point(e);
+    if (pen === 'Text') {
+      e.preventDefault();
+      const t = { t: 'Text', c: color, x: at[0], y: at[1], w: 180, h: 70, f: 22, v: '' };
+      data.s.push(t); select(t); setTimeout(() => boxes.get(t)?.firstChild.focus(), 50);
+    } else if (pen === 'Circle' || pen === 'Curve') {
+      down = { id: e.pointerId, at, first: !pending };
+      if (pending) shape(at);
+      else { pending = { step: 1, item: { t: pen, c: color, p: [...at] } }; data.s.push(pending.item); draw(); }
+    } else {
+      live = { id: e.pointerId, t: pen, c: color, p: at };
+      data.s.push(live); draw();
+    }
+  };
+  cv.onpointermove = e => {
+    if (pending) return shape(point(e));
+    if (!live || e.pointerId !== live.id) return;
+    const [x, y] = point(e);
+    if (live.t === 'Line') live.p.splice(2, 2, x, y); else live.p.push(x, y);
+    draw();
+  };
+  cv.onpointerup = cv.onpointercancel = e => {
+    if (down && e.pointerId === down.id) {
+      const at = point(e), dragged = Math.hypot(at[0] - down.at[0], at[1] - down.at[1]) > 10;
+      if (pending && (!down.first || dragged)) { shape(at); commit(); }
+      down = null;
+    }
+    if (live && e.pointerId === live.id) { delete live.id; live = null; }
+  };
+
+  function button(label, action, cls) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.title = label; b.onclick = action;
+    if (cls) { b.className = cls; b.setAttribute('aria-label', label); } else b.textContent = label;
+    bar.appendChild(b); return b;
+  }
+  const mark = () => bar.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === pen || b.dataset.k === color)));
+  Object.keys(PENS).forEach(n => { button(n, () => { cancel(); pen = n; mark(); menu(false); }).dataset.k = n; });
+  Object.entries(COLORS).forEach(([n, c]) => {
+    const b = button(n, () => { color = c; if (pen === 'Eraser') pen = 'Pen'; mark(); }, 'dot');
+    b.dataset.k = c; b.style.background = c;
+  });
+  const wipe = () => { if (data.s.length) removed = data; data = { w: 0, h: 0, s: [] }; live = pending = down = null; draw(); };
+  button('Undo', () => { if (pending) return cancel(); if (removed) { data = removed; removed = null; } else data.s.pop(); draw(); });
+  button('Clear', wipe);
+  button('Close', () => show(false));
+  mark();
+
+  // Used by the Workbench Helper: add drawings below what is already there, one stroke at a time.
+  let added = [];
+  const bottom = t => t.t === 'Text' ? t.y + t.h : Math.max(...t.p.filter((v, i) => i % 2));
+  const right = t => t.t === 'Text' ? t.x + t.w : Math.max(...t.p.filter((v, i) => !(i % 2)));
+  window.wbHelper = {
+    get: () => data,
+    set(d) { data = d; draw(); },
+    remove() { data.s = data.s.filter(t => !added.includes(t)); added = []; if (!data.s.length) data = { w: 0, h: 0, s: [] }; draw(); },
+    add(items) {
+      cancel(); select(null); show(true);
+      const top = data.s.length ? Math.max(...data.s.map(bottom)) + 30 : 56;   // below the pencil button
+      const target = data, queue = items.map(t => t.t === 'Text' ? { ...t, y: t.y + top } : { ...t, p: t.p.map((v, i) => i % 2 ? v + top : v) });
+      added = added.filter(t => data.s.includes(t)).concat(queue);
+      data.w = Math.max(data.w, ...queue.map(t => right(t) + 10)); data.h = Math.max(data.h, ...queue.map(t => bottom(t) + 10));
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const next = () => {
+        const t = queue.shift();
+        if (!t || data !== target || !added.includes(t)) return;
+        data.s.push(t); draw();
+        setTimeout(next, still ? 0 : 45);
+      };
+      next();
+    }
+  };
+
+  function show(v) {
+    if (!v) { cancel(); select(null); menu(false); }
+    board.hidden = !v; $('boardBtn').setAttribute('aria-pressed', String(v)); $('boardBtn').classList.toggle('on', v);
+    if (v) draw();
+  }
+  $('boardBtn').onclick = () => show(board.hidden);
+  new ResizeObserver(draw).observe(cv);
+  ['pointerdown', 'pointermove', 'pointerup', 'click', 'wheel', 'touchstart', 'keydown'].forEach(t => board.addEventListener(t, e => e.stopPropagation()));
+  document.querySelectorAll('#cmds .cmd:not(#boardBtn):not(#saveBtn)').forEach(b => b.addEventListener('click', () => show(false)));
+  addEventListener('keydown', e => { if (e.key === 'Escape') show(false); });
+  // Clearing the circuit (also done before any build loads) clears its drawing; Undo brings it back.
+  $('clearBtn')?.addEventListener('click', wipe);
+
+  // Saving: add the drawing to the new save as it is written.
+  const setItem = Storage.prototype.setItem;
+  $('saveBtn').addEventListener('click', () => { saving = true; setTimeout(() => { saving = false; }, 10000); });
+  Storage.prototype.setItem = function (key, value) {
+    if (saving && key === 'workbench-projects') {
+      const list = JSON.parse(value);
+      if (list[0]?.data) { if (data.s.length) list[0].data.board = data; else delete list[0].data.board; value = JSON.stringify(list); }
+    }
+    setItem.call(this, key, value);
+  };
+  // Loading: the app reads a save's wires while restoring it, so bring its drawing back then.
+  const parse = JSON.parse;
+  JSON.parse = function (...args) {
+    const out = parse.apply(this, args);
+    for (const item of Array.isArray(out) ? out : [out]) {
+      const build = item?.data || item;
+      if (build?.board?.s && Array.isArray(build.wires)) Object.defineProperty(build.wires, 'forEach', { configurable: true, value(...a) {
+        pending = null; data = parse(JSON.stringify(build.board)); removed = null; draw();
+        return Array.prototype.forEach.apply(this, a);
+      } });
+    }
+    return out;
+  };
+})();
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
