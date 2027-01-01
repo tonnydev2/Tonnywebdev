@@ -61,7 +61,7 @@ function transient(dt) {
 
 // Lets a sketch see the effect of a pin it has only just changed
 sim.resolve = () => {
-  if (!state.placed.some(c => c.type === 'transformer')) sim.volts = solve(true, null, null, 0.001, 1);
+  if (!state.placed.some(c => c.type === 'transformer' || c.type === 'inverter')) sim.volts = solve(true, null, null, 0.001, 1);
 };
 
 export function simulate(dt) {
@@ -70,7 +70,7 @@ export function simulate(dt) {
   // Solve each slice of the PWM cycle, then take the weighted average
   const duties = state.placed.filter(b => b.type === 'arduino').flatMap(b => Object.values(b.out || {})).filter(d => d > 0 && d < 1);
   const cuts = [...new Set([0, ...duties, 1])].sort((a,b) => a-b);
-  const live = state.placed.some(c => c.type === 'transformer');
+  const live = state.placed.some(c => c.type === 'transformer' || c.type === 'inverter');
   if (!live) { history.length = 0; lamps().forEach(c => { c.trace = c.win = null; c.hz = 0; c.litAt = null; }); }
   const slices = live ? transient(dt) : cuts.slice(0,-1).map((t,k) => {
     sim.pwmT = t;
@@ -103,21 +103,30 @@ export function simulate(dt) {
   // remember where each short is, so sparks can be drawn there; size grows with the volts shorted
   const burn = (c, roles, volts) => {
     short = true;
-    roles.forEach(r => shorts.set(termOf(c,r), { volts, until: performance.now() + 600 }));   // lingers if a breaker clears it at once
+    const ends = roles.map(r => termOf(c,r));
+    // wires carrying the fault current; the newest of them is taken as the one that made the fault
+    const amps = state.wires.map(w => {
+      const i = allNodes.indexOf(w.a), j = allNodes.indexOf(w.b);
+      return (Math.abs(sim.volts[i] - sim.volts[j]) + (sim.ac(i, j) || 0)) / 0.01;
+    });
+    const top = Math.max(0, ...amps), w = state.wires.findLast((_, k) => top > 1 && amps[k] > top / 2);
+    let pos = ends[0].pos;
+    if (w) pos = !ends.includes(w.b) ? w.b.pos : !ends.includes(w.a) ? w.a.pos : w.a.pos.clone().lerp(w.b.pos, 0.5);
+    shorts.set(w || ends[0], { pos, volts, until: performance.now() + 600 });   // lingers if a breaker clears it at once
   };
   of('battery').forEach(b => {
     const v0 = b.volt || 9, drop = v0 - across(sim.volts,b,'plus','minus');
-    if (drop > (live ? 0.75 * v0 : 1)) burn(b, ['plus','minus'], Math.min(drop, v0));
+    if (drop > (live ? 0.75 : 0.5) * v0) burn(b, ['plus','minus'], Math.min(drop, v0));
   });
   of('inverter').forEach(c => {
-    if (c.running && (!live || history.length === WINDOW) && 230 - Math.abs(acAcross(c,'l','n')) > 100) burn(c, ['l','n'], 230 - Math.abs(acAcross(c,'l','n')));
+    if (c.running && (!live || history.length === WINDOW) && 230 - Math.abs(acAcross(c,'l','n')) > 115) burn(c, ['l','n'], 230 - Math.abs(acAcross(c,'l','n')));
     c.running = across(sim.volts,c,'plus','minus') > 7;
     if (c.led) c.led.material.emissiveIntensity = c.running ? 5 : 0;
   });
   sim.sparks = [];
-  shorts.forEach((s, node) => {
-    if (performance.now() > s.until || !allNodes.includes(node)) shorts.delete(node);
-    else sim.sparks.push({ pos: node.pos, volts: s.volts, size: 0.35 * Math.log2(1 + s.volts) });
+  shorts.forEach((s, key) => {
+    if (performance.now() > s.until || !(state.wires.includes(key) || allNodes.includes(key))) shorts.delete(key);
+    else sim.sparks.push({ pos: s.pos, volts: s.volts, size: 0.35 * Math.log2(1 + s.volts) });
   });
   if (short) of('cu').forEach(c => { c.sw[1] = c.sw[2] = false; leversUpdate(c); });
   of('cc').forEach(c => {
@@ -137,16 +146,22 @@ export function simulate(dt) {
   const speeds = [];
   const show = (c, level) => { setLED(c, !short && level > 0.15, level * 0.02); if (c.lit) lit++; };
   of('led').forEach(l => {
-    const high = Math.abs(acAcross(l,'anode','cathode')) > 20; over ||= high;
     const amps = live ? l.win.reduce((t,v) => t + 2 * Math.max(0, v - 2) / 20, 0) / l.win.length : slices.reduce((t,x) => t + x.w * [x.P,x.Q].reduce((u,V) => u + Math.max(0, across(V,l,'anode','cathode') - 2) / 20, 0), 0);
-    setLED(l, !short && !high && amps > 0.0001, amps); if (l.lit) lit++;
+    const high = amps > 0.03 && acAcross(l,'anode','cathode') > 20; over ||= high;
+    setLED(l, !short && !high && amps > 0.0001, high ? 0 : Math.max(amps, 0.004)); if (l.lit) lit++;
   });
   of('dcbulb').forEach(c => {
     const v = live ? rms(c.win) : Math.sqrt(slices.reduce((t,x) => t + x.w * (across(x.P,c,'a','b')**2 + across(x.Q,c,'a','b')**2) / 2, 0));
     if (v > 20) over = true;
     show(c, v > 20 ? 0 : Math.min(1, (v/9)**2));
   });
-  of('acbulb').forEach(c => show(c, Math.min(1, (acAcross(c,'a','b')/230)**2)));
+  of('acbulb').forEach(c => {
+    // a sudden change in DC (switching on or off) gives a short flash; steady DC does not
+    const dc = across(sim.volts,c,'a','b');
+    if (Math.abs(dc - (c.prev || 0)) > 4) c.flash = performance.now() + 300;
+    c.prev = dc;
+    show(c, Math.max(performance.now() < c.flash ? 0.8 : 0, Math.min(1, (acAcross(c,'a','b')/230)**2)));
+  });
   of('motor').forEach(m => {
     const dcV = short ? 0 : across(sim.volts,m,'a','b'), acV = Math.abs(acAcross(m,'a','b'));
     const w = spinMotor(m, dcV, Math.min(dt, 0.05));
@@ -206,17 +221,27 @@ export function colorWires() {
     if (count('cathode') > 1 && !count('anode')) bridge.cathode.push(n);
     if (count('anode') > 1 && !count('cathode')) bridge.anode.push(n);
   }));
-  const neg = spread(new Set(), ['battery.minus','arduino.gnd','inverter.n','solar.minus','cc.pvm','cc.bm','cc.lm'], bridge.anode);
-  const pos = spread(new Set(), ['battery.plus','arduino.v5','inverter.l','solar.plus','cc.lp',
+  const neg = spread(new Set(), ['battery.minus','arduino.gnd','inverter.n','solar.minus','cc.pvm','cc.bm','cc.lm','transformer.s2'], bridge.anode);
+  const pos = spread(new Set(), ['battery.plus','arduino.v5','inverter.l','solar.plus','cc.lp','transformer.s1',
     ...[2,3,4,5,6,7,8,9,10,11,12,13].map(p => 'arduino.d' + p)], bridge.cathode);
   const earth = spread(new Set(), ['socket.e','cu.ein','cu.eb','jbox.earth']);
-  // carry positive on through series resistors and diodes
-  for (let k = 0; k < 6; k++) {
-    state.placed.filter(c => c.type === 'resistor' || c.type === 'diode').forEach(c => {
-      const t = allNodes.filter(n => n.component === c);
-      t.forEach((a, i) => { const b = t[1-i]; if (pos.has(a) && !neg.has(b)) pos.add(b); });
-    });
-    state.wires.forEach(w => [[w.a,w.b],[w.b,w.a]].forEach(([a,b]) => { if (pos.has(a) && !neg.has(b)) pos.add(b); }));
+  // carry positive on through loads (diodes and LEDs only forwards) until it reaches the return side
+  const PASS = { resistor: ['a','b'], fuse: ['a','b'], zener: ['anode','cathode'], dcbulb: ['a','b'], acbulb: ['a','b'],
+    motor: ['a','b'], buzzer: ['a','b'], ldr: ['a','b'], pot: ['a','w','b'], npn: ['coll','cathode'], diode: ['anode','cathode'], led: ['anode','cathode'] };
+  const steps = state.wires.flatMap(w => [[w.a, w.b], [w.b, w.a]]);
+  state.placed.forEach(c => {
+    const t = allNodes.filter(n => n.component === c), at = r => t.find(n => n.role === r);
+    if (/switch|inter|button|fuse/.test(c.type) && c.type !== 'inverter') t.forEach(x => t.forEach(y => steps.push([x, y])));
+    if (c.type === 'cu' || c.type === 'jbox' || c.type === 'arduino') links(c).forEach(([x, y]) => steps.push([at(x), at(y)], [at(y), at(x)]));
+    const p = PASS[c.type];
+    if (p) for (let k = 1; k < p.length; k++) {
+      steps.push([at(p[k-1]), at(p[k])]);
+      if (c.type !== 'diode' && c.type !== 'led') steps.push([at(p[k]), at(p[k-1])]);
+    }
+  });
+  for (let grew = true; grew;) {
+    grew = false;
+    steps.forEach(([x, y]) => { if (pos.has(x) && y && !pos.has(y) && !neg.has(y)) { pos.add(y); grew = true; } });
   }
   state.wires.forEach(w => {
     w.mesh.material.color.setHex(earth.has(w.a) || earth.has(w.b) ? 0x16a34a : pos.has(w.a) || pos.has(w.b) ? 0xdc2626 : 0x111111);
@@ -281,7 +306,7 @@ export function solve(powered, testA, testB, dt, phase = 1, time = null) {
     if (powered) of('inverter').forEach(c => {
       R(term(c,'plus'), term(c,'minus'), 100);
       const wave = tran ? Math.SQRT2 * Math.sin(2 * Math.PI * 50 * time) : phase;
-      if (c.running) { const l = term(c,'l'), k = term(c,'n'); R(l,k,50); I(l,k,wave*230/50); }
+      if (c.running) { const l = term(c,'l'), k = term(c,'n'); R(l,k,2); I(l,k,wave*230/2); }
     });
     if (powered && sim.probes.length === 2 && /^(da|aa)/.test(sim.meterMode)) R(id(sim.probes[0]), id(sim.probes[1]), 0.1);
     if (powered) of('arduino').forEach(b => {
@@ -321,7 +346,7 @@ export function solve(powered, testA, testB, dt, phase = 1, time = null) {
     V = G.map((row,i) => row[size]/row[i]);
     let changed = settle(of, V, term);
     valves.forEach(d => {
-      const next = V[term(d,'anode')] - V[term(d,'cathode')] > (d.type === 'led' ? 2 : d.type === 'cc' ? 0.4 : 0.7) + (d.type === 'npn' ? (d.on ? 0.0001 : 0) : d.on ? -0.001 : 0);
+      const next = V[term(d,'anode')] - V[term(d,'cathode')] > (d.type === 'led' ? 2 : d.type === 'cc' ? 0.4 : 0.7) + (d.type === 'npn' && d.on ? 0.0001 : 0);
       if (next !== d.on) { d.on = next; changed = true; }
       if (d.type !== 'npn') return;
       const c = term(d,'coll'), k = term(d,'cathode'), vce = V[c] - V[k];

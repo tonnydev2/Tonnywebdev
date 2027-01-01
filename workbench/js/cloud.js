@@ -6,6 +6,7 @@ import { avatarBlob, dataUrlToBlob } from './images.js';
 import { offlineDelete, offlineGet, offlinePut } from './offline.js';
 
 const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+export const cloudClient = () => sb;
 export const cloudConfigured = /^https:\/\//.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 20;
 export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 export const LEVELS = [['beginner', 'Beginner'], ['intermediate', 'Intermediate'], ['master', 'Master']];

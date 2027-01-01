@@ -1011,7 +1011,7 @@ body.rotated .vp-card { width: min(460px, 100%); }
 #chat input { flex: 1; min-width: 0; padding: 10px 14px; border: 1px solid #334155; border-radius: 22px; background: #0f172a; color: #e2e8f0; font: inherit; }
 
 /* chat turns with the wiring board */
-#chatStage { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+#chatStage { position: fixed; inset: 0; z-index: 100000; pointer-events: none; }
 #chat { position: absolute; pointer-events: auto; height: min(520px, calc(100% - var(--bar) - 16px)); }
 #chat.full { height: auto; }
 #chat .log { touch-action: pan-x pan-y; }

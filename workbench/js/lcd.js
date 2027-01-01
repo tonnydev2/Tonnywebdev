@@ -19,14 +19,14 @@ export function showLcd(text, mode) {
   if (holdOn) return;
   let digits = '', unit = '', flag = '';
   if (mode === 'off') text = '';
-  const num = /^(-?[\d.]+)\s*(.*)$/.exec(text);
+  const num = /^(-?[\d.]+)\s*(.*)$/.exec(text.replace('♪ ', ''));
   if (text === '- - -') digits = '---';
   else if (text === 'OL') digits = 'OL';
   else if (text === 'LIVE!') { digits = 'OL'; flag = 'LIVE'; }
   else if (num) {
     digits = num[1]; unit = { k: 'kΩ', 'V~': 'V' }[num[2]] ?? num[2];
     if (text.startsWith('♪')) flag = '♪';
-  } else if (text.startsWith('♪')) { digits = '---'; flag = '♪'; }
+  }
 
   const side = mode.slice(0, 2);
   const ind = mode === 'off' ? '' : side === 'dv' || side === 'da' ? 'DC' : side === 'av' || side === 'aa' ? 'AC' : '';

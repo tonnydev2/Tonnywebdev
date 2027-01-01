@@ -105,28 +105,46 @@ function seriesDiagram(parts, { source, root }) {
   return out;
 }
 
-// Anything else: parts in a row, with one horizontal line for every connection point
+// Anything else: schematic symbols, + rail on top, - rail at the bottom, other junctions between
 function busDiagram(circuit) {
   const { parts, wires } = circuit, net = netsOf(circuit), out = [], pins = parts.map(() => new Set());
   wires.forEach(w => w.forEach(([i, r]) => pins[i].add(r)));
+  const s = parts.findIndex(p => ['battery', 'sla', 'solar'].includes(p.type));
+  const plus = s < 0 ? null : net(s, 'plus'), minus = s < 0 ? null : net(s, 'minus');
   const buses = new Map();
-  let x = 20;
+  const tap = (key, x, y) => { if (!buses.has(key)) buses.set(key, []); buses.get(key).push([x, y]); };
+  let x = 70;
   parts.forEach((p, i) => {
     if (p.type === 'node') return;
-    const roles = PINS[p.type] || [...pins[i]], wide = Math.max(130, roles.length * 34 + 30);
-    out.push(line(x, 40, x + wide - 30, 40, x + wide - 30, 90, x, 90, x, 40), text(x + 2, 46, [nameOf(p), value(p)].filter(Boolean).join(' '), 11, '#2563eb'));
-    roles.filter(r => pins[i].has(r)).forEach((r, k) => {
-      const px = x + 14 + k * 34, key = net(i, r);
-      if (!buses.has(key)) buses.set(key, []);
-      buses.get(key).push(px);
-      out.push(text(px - 12, 88, PINNAME[r] || r.toUpperCase(), 9));
-    });
-    x += wide;
+    const two = PINS[p.type];
+    if (two) {
+      out.push(...symbol(p, x, 60, false));
+      two.forEach((r, k) => {
+        if (!pins[i].has(r)) return;
+        const key = net(i, r), y = k ? 130 : 60;
+        // go straight to the rail when the way is clear, otherwise down the left side of the symbol
+        if ((!k && key === plus) || (k && key !== plus)) tap(key, x, y);
+        else { out.push(line(x, y, x - 40, y)); tap(key, x - 40, y); }
+      });
+      x += 150;
+    } else {
+      const roles = [...pins[i]], wide = Math.max(90, roles.length * 30 + 20);
+      out.push(line(x - 20, 70, x + wide - 20, 70, x + wide - 20, 120, x - 20, 120, x - 20, 70), text(x - 18, 76, nameOf(p), 11, '#2563eb'));
+      roles.forEach((r, k) => {
+        const px = x + k * 30;
+        out.push(text(px - 12, 100, PINNAME[r] || r.toUpperCase(), 9));
+        const key = net(i, r);
+        if (key === plus) { out.push(line(px, 70, px, 60)); tap(key, px, 60); } else { out.push(line(px, 120, px, 130)); tap(key, px, 130); }
+      });
+      x += wide + 70;
+    }
   });
-  [...buses.values()].forEach((xs, k) => {
-    const y = 130 + k * 28;
+  const middle = [...buses.keys()].filter(k => k !== plus && k !== minus);
+  const railY = k => k === plus ? 20 : k === minus ? 170 + middle.length * 24 : 165 + middle.indexOf(k) * 24;
+  buses.forEach((taps, key) => {
+    const y = railY(key), xs = taps.map(t => t[0]);
     out.push(line(Math.min(...xs), y, Math.max(...xs), y));
-    xs.forEach(px => out.push(line(px, 90, px, y), ring(px, y, 2.5)));
+    taps.forEach(([px, py]) => out.push(line(px, py, px, y), ring(px, y, 2.5)));
   });
   return out;
 }

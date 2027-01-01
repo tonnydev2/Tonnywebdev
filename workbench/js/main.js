@@ -7,7 +7,7 @@ import { camera, controls, renderer, scene } from './core.js';
 import { home, model } from './home.js';
 import { moveJoy } from './joystick.js';
 import { meterState } from './meterProp.js';
-import { updateMeter } from './meter.js';
+import { setBeep, updateMeter } from './meter.js';
 import { simulate } from './simulation.js';
 import { updateSparks } from './sparks.js';
 import { state } from './state.js';
@@ -117,7 +117,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
-  if (!$('home').classList.contains('hidden')) return;   // the Home screen covers the bench, so nothing to draw or simulate
+  if (!$('home').classList.contains('hidden')) return setBeep(false);   // the Home screen covers the bench, so nothing to draw or simulate
   moveJoy(dt);
   controls.update();
   simulate(dt);

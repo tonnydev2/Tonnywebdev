@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { scene } from './core.js';
 
-export const DIAL_LABELS = ['OFF','2V⎓','20V⎓','750⎓','1000⎓','1000~','750~','20V~','2V~','10A~','200m~','200m⎓','10A⎓','200Ω','2kΩ','🔊'];
+export const DIAL_LABELS = ['OFF','2V⎓','20V⎓','750⎓','1000⎓','1000~','750~','20V~','2V~','10A~','200m~','200m⎓','10A⎓','200Ω','2kΩ','20kΩ','300kΩ','🔊'];
 const MH = 612, MW = 1.9, ML = MW * MH / 310, S = 3;   // design size 310 x 612, drawn at 3x
 const INK = '#1c2418';
 
@@ -86,7 +86,7 @@ export function drawMeterFace() {
   const cx = 155, cy = 357;
   c.font = '800 9.5px Arial';
   DIAL_LABELS.forEach((t, i) => {
-    const a = i * Math.PI * 2 / 16; c.fillStyle = i === m.k ? '#ffc82c' : '#f4f4f4';
+    const a = i * Math.PI * 2 / DIAL_LABELS.length; c.fillStyle = i === m.k ? '#ffc82c' : '#f4f4f4';
     c.fillText(t, cx + 108 * Math.sin(a), cy - 99 * Math.cos(a));
   });
   c.beginPath(); c.arc(cx, cy, 86, 0, 7); c.fillStyle = '#121315'; c.fill();
@@ -94,7 +94,7 @@ export function drawMeterFace() {
   const rg = c.createRadialGradient(cx, cy - 8, 0, cx, cy, 81);
   rg.addColorStop(0, '#2b2d30'); rg.addColorStop(.68, '#191a1c'); rg.addColorStop(1, '#0d0e0f');
   c.fillStyle = rg; c.fill();
-  c.save(); c.translate(cx, cy); c.rotate(m.k * Math.PI * 2 / 16);
+  c.save(); c.translate(cx, cy); c.rotate(m.k * Math.PI * 2 / DIAL_LABELS.length);
   rrect(c, -13, -68, 26, 136, 12); c.fillStyle = lin(-13, 0, 13, 0, [[0, '#18191b'], [.5, '#3a3d42'], [1, '#161719']]); c.fill();
   rrect(c, -2, -62, 4, 18, 2); c.fillStyle = '#e8e8e8'; c.fill(); c.restore();
   c.beginPath(); c.arc(cx, cy, 28, 0, 7); c.fillStyle = '#25272a'; c.fill();

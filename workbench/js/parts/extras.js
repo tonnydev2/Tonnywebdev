@@ -8,6 +8,7 @@ import { makeTransistor } from './transistor.js';
 import { makeConsumerUnit } from './consumerUnit.js';
 import { makeController } from './controller.js';
 import { M, label, part, rocker, tube } from './helpers.js';
+import * as models from './models.js';
 import { makeJointBox } from './jointBox.js';
 import { sim } from '../state.js';
 
@@ -18,7 +19,7 @@ export const extra = {
   npn: () => makeTransistor(),
   buzzer: () => {
     const c = part('buzzer', 1.6, 1, 0x334155, [['a',-0.7,0,'+'],['b',0.7,0,'−']]);
-    tube(c, 0.45, 0.4, 0x111111, true);
+    models.buzzer(c.group);
     return c;
   },
   ldr: () => {
@@ -56,11 +57,10 @@ export const extra = {
   inter: () => rocker(part('inter', 1.6, 1.3, 0x94a3b8, [['a',-0.7,-0.45,'A'],['b',-0.7,0.45,'B'],['c',0.7,-0.45,'C'],['d',0.7,0.45,'D']])),
   motor: () => {
     const c = part('motor', 1.6, 1, 0x334155, [['a',-0.9,0,'M+'],['b',0.9,0,'M−']]);
-    tube(c, 0.45, 1, 0xc0c8d4, true);
-    c.fan = new THREE.Group(); c.fan.position.y = 1.2; c.group.add(c.fan);
+    c.fan = new THREE.Group(); c.fan.position.y = 0.78; models.motor(c.group).add(c.fan);
     for (let i = 0; i < 3; i++) {   // one red blade, so the direction is always readable
       const arm = new THREE.Group(); arm.rotation.y = i * Math.PI * 2 / 3; c.fan.add(arm);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.7,0.05,0.22), M(i ? 0x2563eb : 0xdc2626)); blade.position.x = 0.35; arm.add(blade);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.05,0.2), M(i ? 0x2563eb : 0xdc2626)); blade.position.x = 0.28; arm.add(blade);
     }
     return c;
   },
@@ -72,7 +72,7 @@ export const extra = {
   },
   cap: () => {
     const c = part('cap', 1.4, 0.9, 0x1e293b, [['anode',-0.7,0,'+'],['cathode',0.7,0,'−']]);
-    tube(c, 0.4, 1.1, 0x1d4ed8, true); c.v = 0;
+    models.capacitor(c.group); c.v = 0;
     return c;
   },
 };
@@ -112,10 +112,9 @@ Object.assign(extra, {
   },
   sla: () => {
     const c = part('battery', 3.4, 2, 0x111827, [['plus',-1.2,-0.55,'+'],['minus',1.2,-0.55,'−']]);
-    c.nodes.forEach(n => n.offset.y = 1.45);
-    blockOf(c, 3.4, 1.1, 2, 0x1f2937, 0, 0.7, 0);
-    texPlane(c, 2.8, 0.9, 1.26, (g, w, h) => { g.fillStyle = '#f8fafc'; g.fillRect(0,0,w,h); g.fillStyle = '#111'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText('12V 7Ah', w/2, h*.5); g.font = '30px sans-serif'; g.fillText('SEALED LEAD ACID', w/2, h*.85); }).position.z = 0.4;
-    [[-1.2,0xdc2626],[1.2,0x111111]].forEach(([x,col]) => { const post = tube(c, 0.17, 0.5, col, true); post.position.set(x, 1.25, -0.55); });
+    const y = models.slaBlock(c.group, 0.08);
+    c.nodes.forEach(n => n.offset.set(n.role === 'plus' ? -0.9 : 0.9, y, 0));
+    c.group.children.filter(o => o.isSprite).forEach(o => o.position.set(o.position.x < 0 ? -0.9 : 0.9, y + 0.4, 0));
     c.volt = 12; return c;
   },
   cu: () => {

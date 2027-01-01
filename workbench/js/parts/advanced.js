@@ -1,6 +1,7 @@
 // Transformer, zener, fuse, logic gate, seven-segment display, 555 timer and motor physics.
 import * as THREE from 'three';
 import { M, label, part, tube } from './helpers.js';
+import { icBoard } from './models.js';
 import { bounds, draw, parts, updateKeys } from './keypad.js';
 
 import { GATES, MOTOR, RATIOS, SEGS, latch } from './advanced-core.js';
@@ -19,7 +20,7 @@ export const advanced = {
     box(c,1.4,.9,1.2,0x9ca3af,0,.55,0); box(c,.35,1,1.4,0xc8742f,-.5,.55,0); box(c,.35,1,1.4,0xc8742f,.5,.55,0);
     c.mode = 0; c.live = false; return c;
   },
-  gate: () => { const c = part('gate', 2.6, 2.2, 0x1e3a5f, [['vcc',0,-.85,'+'],['gnd',0,.85,'−'],['a',-1.1,-.45,'A'],['b',-1.1,.45,'B'],['y',1.1,0,'Y']]); box(c,1.1,.3,.9,0x111111,0,.23,0); c.mode = 0; c.out = false; return c; },
+  gate: () => { const c = part('gate', 2.6, 2.2, 0x1e3a5f, [['vcc',0,-.85,'+'],['gnd',0,.85,'−'],['a',-1.1,-.45,'A'],['b',-1.1,.45,'B'],['y',1.1,0,'Y']]); icBoard(c, 2.6, 2.2, 'AND'); c.mode = 0; c.out = false; return c; },
   seg7: () => {
     const c = part('seg7', 4.4, 3, 0x0f172a, [...SEGS.map((s,i) => i < 4 ? [s,-1.8,-1.05 + i*.7,s] : [s,1.8,-1.05 + (i-4)*.7,s]), ['com',1.8,1.05,'C']]);
     c.segs = SEGPOS.map(([x,z,w,d]) => { const m = box(c,w,.1,d,0x3f1d1d,x,.14,z); m.material.emissive.setHex(0xff2222); m.material.emissiveIntensity = 0; return m; });
@@ -27,7 +28,7 @@ export const advanced = {
   },
   ne555: () => {
     const c = part('ne555', 3, 2.4, 0x14532d, PINS555.map(([r,t],i) => [r, ...PINXY[i], t]));
-    box(c,1.4,.35,1,0x111111,0,.26,0); label(c.group,'555',0,.75,.2); c.q = false; return c;
+    icBoard(c, 3, 2.4, 'NE555', 8); c.q = false; return c;
   },
 };
 
@@ -53,6 +54,7 @@ export function update(of, across, sim, dt, acAcross, live) {
     of('ne555').forEach(c => timer555(c, r => dc(c,r,'gnd'), dc(c,'vcc','gnd')));
   }
   updateKeys(of, dc);
+  of('gate').forEach(c => c.print?.(Object.keys(GATES)[c.mode || 0]));
   of('seg7').forEach(c => SEGS.forEach((s,i) => { c.lit[i] = !!c.d[i]; c.segs[i].material.emissiveIntensity = c.lit[i] ? 3 : 0; }));
 }
 // DC motor: speed follows back-EMF, friction and inertia.

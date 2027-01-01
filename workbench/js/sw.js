@@ -1,6 +1,6 @@
 // Service worker: lets the app install (PWA) and open offline.
 // Bump VERSION whenever you publish new files so phones drop the old cache.
-const VERSION = 'wb-v47';
+const VERSION = 'wb-v51';
 const SHELL = [
   'images/howto/battery.jpg',
   'images/howto/switch.jpg',
@@ -101,7 +101,7 @@ const SHELL = [
   'js/joystick.js',
   'js/lcd.js',
   'js/main.js',
-  'js/chat.js',
+  'js/chat.js', 'js/learn.js',
   'js/doctor.js',
   'js/builder.js',
   'js/actions.js',
@@ -157,7 +157,7 @@ const SHELL = [
   'js/parts/extras.js',
   'js/parts/helpers.js',
   'js/parts/jointBox.js',
-  'js/parts/textures.js',
+  'js/parts/textures.js', 'js/parts/models.js',
   'js/parts/transistor.js',
   'js/projects.js',
   'js/members.js',

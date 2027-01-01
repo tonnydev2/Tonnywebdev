@@ -7,6 +7,8 @@ import { isBuildRequest, normalise, parseAdd, plan } from './builder.js';
 import { applyFix, planAdd, read, boardHasParts, build, canUndo, inspect, showBoard, undo } from './actions.js';
 import { checkCircuit } from './circuit.js';
 import { links } from './parts/extras.js';
+import { remember, recall, sync } from './learn.js';
+import { view } from './view.js';
 import { state, sim, allNodes } from './state.js';
 
 const FIX = /\b(fix|repair|correct|solve|sort out)\b.*\b(circuit|wiring|board|fault|it|this|mine|my|build)\b|^\s*(fix|repair)\s*$/i;
@@ -119,8 +121,53 @@ function fixBoard() {
   watch();
   show(`I changed your board:\n• ${shown.join('\n• ')}`, false, ['Check my circuit', 'Undo']);
 }
+let teaching = null;   // a question waiting for the person to supply the answer
+
+// change the board by rebuilding it from its description, so Undo works
+function edit(q) {
+  const m = /^\s*(?:please )?(remove|delete|take out|replace|swap|change)\s+(.+?)(?:\s+(?:with|for|to)\s+(.+))?\s*$/i.exec(q);
+  if (!m || !boardHasParts() || /whiteboard|diagram|note|save/i.test(q)) return false;
+  const [, verb, what, into] = m, swap = /replace|swap|change/i.test(verb);
+  const kind = t => {
+    const said = t.toLowerCase().replace(/^(the|a|an|my) /, '').trim();
+    return Object.keys(NAME).find(k => said === k || said === NAME[k].toLowerCase())
+      || ['zener', 'diode', 'fuse', 'ldr', 'cap'].find(k => said.startsWith(k)) || parseAdd('add ' + said).items[0];
+  };
+  const old = kind(what), circuit = read(), i = circuit.parts.findIndex(p => p.type === old);
+  if (!old || (swap && !into)) return false;
+  if (i < 0) { show(`There is no ${NAME[old] || old} on your board.`, false); return true; }
+  if (!swap) {
+    circuit.parts.splice(i, 1);
+    circuit.wires = circuit.wires.filter(w => w.every(e => e[0] !== i)).map(w => w.map(([k, r]) => [k > i ? k - 1 : k, r]));
+  } else {
+    const ohm = /^([\d.]+)\s*(k)?\s*(?:ohms?|Ω)?$/i.exec(into.trim());
+    const type = ohm && old === 'resistor' ? old : kind(into);
+    if (!type) return false;
+    const two = t => ['led', 'diode', 'zener', 'cap'].includes(t) ? ['anode', 'cathode'] : ['switch', 'button', 'fuse', 'resistor', 'ldr', 'dcbulb', 'acbulb', 'motor', 'buzzer'].includes(t) ? ['a', 'b'] : null;
+    const from = two(old), to = two(type);
+    if (type !== old && !(from && to)) { show('I can only swap two-pin parts for now. Your board is unchanged.', false); return true; }
+    circuit.parts[i] = ohm ? { type, ohm: +ohm[1] * (ohm[2] ? 1000 : 1) } : { type };
+    if (type !== old) circuit.wires = circuit.wires.map(w => w.map(([k, r]) => [k, k === i ? to[from.indexOf(r)] : r]));
+  }
+  runBuild({ ...circuit, name: swap ? 'your circuit with the part replaced' : 'your circuit without that part', note: '' });
+  return true;
+}
+
+// a working circuit that is viewed gets remembered
+document.getElementById('viewBtn').addEventListener('click', () => setTimeout(() => {
+  if (!view.active || sim.fromSave || !state.placed.some(c => c.lit || c.sounding)) return;
+  const circuit = read(), title = circuit.parts.map(p => NAME[p.type] || p.type).sort().join(', ');
+  remember('circuit', title, '', circuit);
+}, 1500));
+
 function ask(q) {
   show(q, true);
+  const asked = teaching; teaching = null;
+  if (asked && !/\?\s*$/.test(q)) {
+    if (/^\s*(skip|no|cancel)\b/i.test(q)) return show('Okay.', false);
+    remember('qa', asked, q);
+    return show('Thanks, I will remember that. Other users see it once it is approved.', false);
+  }
   const waiting = pending; pending = null;
   if (waiting && /^\s*(yes|y|ok|go ahead)\b/i.test(q)) return runBuild(waiting);
   if (waiting && /^\s*(no|cancel)\b/i.test(q)) return show('Okay, your board is unchanged.', false);
@@ -128,6 +175,11 @@ function ask(q) {
   if (q === 'Remove from whiteboard') { window.wbHelper.remove(); return show('Removed from the whiteboard.', false); }
   if (!/^\s*how\b/i.test(q) && !/\b(delete|remove|save)\b/i.test(q) && (DRAW.test(q) || NOTES.test(q))) return whiteboard(q);
   const said = normalise(q), howTo = /^\s*(how|what|why|where|when)\b/i.test(q);
+  const learn = /^\s*(?:learn|remember) (?:this|my circuit) as (.+)$/i.exec(q);
+  if (learn && boardHasParts()) { remember('circuit', learn[1], '', read()); return show(`Learned "${learn[1]}". Say "build ${learn[1]}" any time.`, false); }
+  const known = /^\s*(?:build|make)\s+(?:a |an |my |the )?(.+)$/i.exec(q), found = known && recall('circuit', known[1]);
+  if (found) return startBuild({ plan: { ...found.circuit, name: found.title, note: 'I learned this one from a user.' } });
+  if (!howTo && edit(q)) return;
   if (!howTo && (FIX.test(said) || q === 'Fix it for me' || /\bmake (it|this|my circuit) work\b/i.test(q))) return fixBoard();
   if (DOCTOR.test(said)) return check();
   // "add a switch", or "hook up a buzzer to this"
@@ -142,6 +194,12 @@ function ask(q) {
   }
   const r = reply(q);
   if (r.miss) { missed.push(q); try { localStorage.setItem('wbh-missed', JSON.stringify(missed.slice(-200))); } catch {} }
+  if (r.miss) {
+    const m = recall('qa', q);
+    if (m) return show(`${m.answer}\n(Taught by a user)`, false);
+    teaching = q;
+    return show("I don't know that yet. If you do, type the answer and I will remember it, or say skip. Please leave out personal details.", false, ['skip']);
+  }
   show(r.text, false, r.options);
 }
 
@@ -169,6 +227,7 @@ log.addEventListener('pointerdown', () => { keys.hidden = true; });
 orient();
 
 export function openChat(full = false) {
+  sync();
   box.classList.toggle('full', full);
   box.hidden = false;
   log.scrollTop = log.scrollHeight;

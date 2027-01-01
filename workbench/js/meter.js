@@ -8,8 +8,32 @@ import { allNodes, sim } from './state.js';
 
 const DIAL_INDEX = {
   off: 0, dv2: 1, dv20: 2, dv750: 3, dv1000: 4, av1000: 5, av750: 6, av20: 7, av2: 8,
-  aa10: 9, 'aa0.2': 10, 'da0.2': 11, da10: 12, r200: 13, r2000: 14, beep: 15,
+  aa10: 9, 'aa0.2': 10, 'da0.2': 11, da10: 12, r200: 13, r2000: 14, r20000: 15, r300000: 16, beep: 17,
 };
+
+let tone = null;   // continuity buzzer: sounds for as long as the probes stay connected
+
+export function setBeep(on) {
+  if (on && !tone) {
+    sim.audio ||= new AudioContext();
+    sim.audio.resume();
+    tone = sim.audio.createOscillator();
+    const g = sim.audio.createGain();
+    tone.frequency.value = 2000; g.gain.value = 0.05;
+    tone.connect(g).connect(sim.audio.destination);
+    tone.start();
+  } else if (!on && tone) { tone.stop(); tone = null; }
+}
+// phones start audio suspended until the screen is touched
+addEventListener('pointerdown', () => sim.audio?.resume(), true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) setBeep(false); });
+
+// ranges: 200 Ω, 2 kΩ, 20 kΩ, 300 kΩ
+function fmtOhms(ohms, max) {
+  if (ohms > max * 1.001) return 'OL';
+  if (max <= 200) return ohms.toFixed(1) + ' Ω';
+  return (ohms / 1000).toFixed(max <= 2000 ? 3 : max <= 20000 ? 2 : 1) + ' k';
+}
 
 export function updateMeter() {
   let text = sim.meterMode === 'off' ? '' : '- - -', beep = false;
@@ -26,22 +50,14 @@ export function updateMeter() {
     } else if (Math.abs(dc) > 0.01 || ac > 0.01) text = 'LIVE!';
     else {
       const V = solve(false, sim.probes[0], sim.probes[1]), ohms = Math.abs(V[i] - V[j]);
-      if (sim.meterMode === 'beep') { beep = ohms < 30; text = beep ? '♪ ' + ohms.toFixed(1) : 'OL'; }
-      else text = ohms > max ? 'OL' : max > 200 ? (ohms / 1000).toFixed(3) + ' k' : ohms.toFixed(1) + ' Ω';
+      if (sim.meterMode === 'beep') { beep = ohms < 30; text = beep ? '♪ ' + ohms.toFixed(1) + ' Ω' : 'OL'; }
+      else text = fmtOhms(ohms, Number(sim.meterMode.slice(1)));
     }
   }
   showLcd(text, sim.meterMode);
   // the bench prop mirrors the panel's dial; the LCD is mirrored from showLcd()
   setMeterProp({ k: DIAL_INDEX[sim.meterMode] ?? 0 });
-
-  if (beep && !updateMeter.beeping) {
-    sim.audio = sim.audio || new AudioContext();
-    const o = sim.audio.createOscillator(), g = sim.audio.createGain();
-    o.frequency.value = 2000; g.gain.value = 0.05;
-    o.connect(g).connect(sim.audio.destination);
-    o.start(); o.stop(sim.audio.currentTime + 0.2);
-  }
-  updateMeter.beeping = beep;
+  setBeep(beep);
 }
 
 export function drawLeads() {

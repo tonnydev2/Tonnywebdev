@@ -22,7 +22,7 @@ export const VALUE_DEFS = {
     title: 'Resistor value',
     fields: [{
       key: 'ohm', label: 'Resistance', type: 'choice',
-      options: [10, 47, 100, 220, 470, 1000, 2200, 4700, 10000, 100000],
+      options: [10, 47, 100, 220, 470, 1000, 2200, 4700, 10000, 100000, 300000],
       unit: 'Ω', default: 220,
       format: v => v >= 1000 ? `${v / 1000} kΩ` : `${v} Ω`,
     }],

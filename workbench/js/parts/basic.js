@@ -1,6 +1,7 @@
 // Battery, LED, switch and resistor models, plus the battery skins.
 import * as THREE from 'three';
 import { scene } from '../core.js';
+import { cell, slaBlock } from './models.js';
 import { label } from './helpers.js';
 
 // ==================== Component factories ====================
@@ -51,23 +52,19 @@ export function buildBattery() {
 export function buildLED() {
   const g = new THREE.Group();
 
-  const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 0.32, 0.13, 24),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
-  );
-  base.castShadow = true;
-  g.add(base);
-
+  const profile = [[0, -0.06], [0.34, -0.06], [0.34, 0.05], [0.27, 0.05], [0.27, 0.34]];
+  for (let i = 1; i <= 8; i++) profile.push([0.27 * Math.cos(i * Math.PI / 16), 0.34 + 0.27 * Math.sin(i * Math.PI / 16)]);
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.3, 24, 24, 0, Math.PI*2, 0, Math.PI/2),
-    new THREE.MeshStandardMaterial({
-      color: 0xef4444, emissive: 0x000000, emissiveIntensity: 0,
-      transparent: true, opacity: 0.9, roughness: 0.2
-    })
+    new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 32),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x000000, emissiveIntensity: 0, transparent: true, opacity: 0.72, roughness: 0.12 })
   );
-  dome.position.y = 0.065;
   dome.castShadow = true;
   g.add(dome);
+  const inner = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.3 });
+  [[-0.08, 0.16, 0.22], [0.1, 0.07, 0.18]].forEach(([x, w, y]) => {   // anvil (cathode) and post
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, 0.1), inner); m.position.set(x, y, 0); g.add(m);
+    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.05, y, 0.05), inner); stem.position.set(x, y / 2, 0); g.add(stem);
+  });
 
   const legMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.3 });
   const legGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.6, 10);
@@ -77,7 +74,7 @@ export function buildLED() {
   legC.position.set(-0.16, -0.36, 0); g.add(legC);
 
   const light = new THREE.PointLight(0xff3333, 0, 14, 2);
-  light.position.set(0, 0.22, 0);
+  light.position.set(0, 0.45, 0);
   g.add(light);
 
   const nodes = [
@@ -176,7 +173,10 @@ export function skinBattery(b) {
   const mat = (c, metal = 0.3) => new THREE.MeshStandardMaterial({ color: c, metalness: metal, roughness: 0.4 });
   const pos = b.nodes.find(n => n.role === 'plus'), neg = b.nodes.find(n => n.role === 'minus');
   g.clear();
-  if (v >= 9) {                                   // 9V block
+  if (v >= 12) {                                  // sealed lead acid
+    const y = slaBlock(g, base);
+    pos.offset.set(-0.9, y, 0); neg.offset.set(0.9, y, 0);
+  } else if (v >= 9) {                            // 9V block
     at(new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 1.0), mat(0x1e40af)), 0, base + 0.85, 0);
     at(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.7, 1.0), mat(0x38bdf8)), 0, base + 2.05, 0);
     const front = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.5), new THREE.MeshStandardMaterial({ map: (() => {
@@ -189,17 +189,9 @@ export function skinBattery(b) {
     at(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 6), mat(0xc0c8d4, 0.9)), -0.35, base + 2.55, 0);
     at(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.3, 24), mat(0xc0c8d4, 0.9)), 0.35, base + 2.55, 0);
     pos.offset.set(-0.35, 2.25, 0); neg.offset.set(0.35, 2.25, 0);
-  } else {                                        // 1.5V, 3V, 6V: round cells in a holder
-    const n = Math.round(v / 1.5), gap = 1.15, x0 = -(n - 1) * gap / 2;
-    at(new THREE.Mesh(new THREE.BoxGeometry(n * gap + 0.3, 0.12, 1.3), mat(0x1f2937)), 0, base + 0.06, 0);
-    for (let i = 0; i < n; i++) {
-      const x = x0 + i * gap;
-      at(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.9, 28), mat(0xb45309, 0.7)), x, base + 0.57, 0);
-      at(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.4, 28), mat(0x16130f, 0.3)), x, base + 1.7, 0);
-      at(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.15, 20), mat(0xc0c8d4, 0.9)), x, base + 2.45, 0);
-    }
-    pos.offset.set(x0, 2.1, 0); neg.offset.set(n === 1 ? 0.85 : x0 + (n - 1) * gap, n === 1 ? 0.5 : 2.1, 0);
-    if (n === 1) at(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 20), mat(0xc0c8d4, 0.9)), 0.85, base + 0.18, 0);
+  } else {                                        // one round cell
+    cell(g, v);
+    pos.offset.set(1.25, 0, 0); neg.offset.set(-1.25, 0, 0);
   }
   label(g, '+', pos.offset.x, pos.offset.y + 0.45, 0); label(g, '−', neg.offset.x, neg.offset.y + 0.45, 0);
   label(g, v + 'V', 0, v >= 9 ? 3.1 : 3.0, 0);

@@ -27,8 +27,8 @@ export function stamp(of, R, I, t) {
   of('zener').forEach(c => {
     const a = t(c,'anode'), k = t(c,'cathode');
     const vz = c.vz != null ? c.vz : 5.1;
-    if (c.z === 1) { R(a,k,5); I(a,k,.7/5); }
-    if (c.z === -1) { R(a,k,5); I(k,a,vz/5); }
+    if (c.z === 1) { R(a,k,.1); I(a,k,.7/.1); }
+    if (c.z === -1) { R(a,k,.1); I(k,a,vz/.1); }
   });
   of('seg7').forEach(c => SEGS.forEach((s,i) => { const a = t(c,s), k = t(c,'com'); if (c.d[i]) { R(a,k,150); I(a,k,2/150); } }));
 }
@@ -38,11 +38,11 @@ export function settle(of, V, t) {
   of('zener').forEach(c => {
     const v = V[t(c,'anode')] - V[t(c,'cathode')];
     const vz = c.vz != null ? c.vz : 5.1;
-    const z = v > (c.z === 1 ? .699 : .7) ? 1 : v < -(c.z === -1 ? (vz - 0.001) : vz) ? -1 : 0;
+    const z = v > .7 ? 1 : v < -vz ? -1 : 0;
     if (z !== (c.z || 0)) { c.z = z; changed = true; }
   });
   of('seg7').forEach(c => SEGS.forEach((s,i) => {
-    const on = V[t(c,s)] - V[t(c,'com')] > (c.d[i] ? 1.999 : 2);
+    const on = V[t(c,s)] - V[t(c,'com')] > 2;
     if (on !== !!c.d[i]) { c.d[i] = on; changed = true; }
   }));
   return changed;

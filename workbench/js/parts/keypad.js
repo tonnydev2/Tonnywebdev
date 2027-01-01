@@ -1,4 +1,5 @@
 // Custom keypad, keypad controller chip and multi-digit display.
+import { icBoard } from './models.js';
 import * as THREE from 'three';
 import { part } from './helpers.js';
 
@@ -54,7 +55,7 @@ function make(type, fields) {
 }
 export const parts = {
   keypad: v => make('keypad', { rows: v.rows || 3, cols: v.cols || 3, names: [], down: null }),
-  kbc: () => Object.assign(make('kbc', {}), { scan: 0, held: 0, queue: [], on: false }),
+  kbc: () => { const c = Object.assign(make('kbc', {}), { scan: 0, held: 0, queue: [], on: false }); icBoard(c, 2.8, 3.4, 'KEY CTRL', 20, 1.4); return c; },
   mdisplay: v => make('mdisplay', { digits: v.digits || 4, value: '' }),
 };
 export const bounds = BOUNDS;
