@@ -104,7 +104,11 @@ body.rot dialog{transform:rotate(90deg)}
 #play #ask button{flex:0 1 auto;min-width:0;max-height:var(--band);overflow:hidden;white-space:normal;font-size:.9em;line-height:1.05;padding:.2em .6em}
 #play #msg{max-height:var(--band);overflow:hidden;font-size:.85em;line-height:1.1;padding:.15em .8em}
 #play main{position:relative;z-index:-1}
-#c{position:absolute;left:0;top:0;width:100%;height:100%}
+#c,#c3{position:absolute;left:0;top:0;width:100%;height:100%}
+#c3{pointer-events:none}
+#play.three #spinbtn{right:8px;top:auto;bottom:calc(8px - var(--top));transform:none;width:48px;height:48px;pointer-events:auto}
+#cam svg{display:block;width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#play #cam[aria-pressed=true]{background:#14806c;border-color:#5ee0b4}
 </style>
 </head>
 <body>
@@ -113,19 +117,19 @@ body.rot dialog{transform:rotate(90deg)}
 <h1><i></i><span>Billiards</span><b></b></h1>
 <div class="cols"><nav id="modes"></nav><div id="opts"></div></div>
 <button class="tool" id="help" aria-label="How to play">?</button>
-<footer><span>v2.4<br><button id="prof" style="pointer-events:auto">👤 Profile · rank <b id="myrank">10</b></button></span><em>Rack ’em up!</em></footer>
+<footer><span>v2.8<br><button id="prof" style="pointer-events:auto">👤 Profile · rank <b id="myrank">10</b></button></span><em>Rack ’em up!</em></footer>
 <dialog id="dset"><h2>Settings</h2><label><input type="checkbox" id="optsnd" checked> Sound effects</label><label><input type="checkbox" id="optguide" checked> Aim guide</label>
 <h3>Controls</h3><label><input type="radio" name="ctl" value="drag" checked> Drag back and release</label><label><input type="radio" name="ctl" value="bar"> Set aim, then pull the cue bar</label><label><input type="checkbox" id="optwheel" disabled> Aiming wheel (cue bar mode)</label>
 <h3>Table</h3><label><input type="checkbox" id="optspin"> Cue ball spin</label><label>Friction <select id="optcloth"><option value="fast">Low (fast)</option><option value="normal" selected>Normal</option><option value="slow">High (slow)</option></select></label><form method="dialog"><button>Done</button></form></dialog>
 <dialog id="dprof"><h2>Player profile</h2><label>Name <input id="pname" maxlength="14" placeholder="Your name"></label><div id="pstats"></div><form method="dialog"><button>Close</button></form></dialog>
-<dialog id="dhelp"><h2>How to play</h2><p>Drag back anywhere on the table and release to shoot. A longer drag hits harder.</p><p>UK billiards: reds against yellows, then the black. A foul gives your opponent two visits.</p><p>Scoring game: always hit the lowest mark first; then anything you pot scores. Balls 1–5 are worth 16–20. Hitting a higher ball first loses its marks. If you are blocked, you can offer your opponent the shot. Lead by more than what is left on the table to win.</p><p>8-ball: clear your group (solids or stripes), then pot the 8. Potting the cue ball or hitting the wrong ball first is a foul.</p><form method="dialog"><button>Got it</button></form></dialog>
+<dialog id="dhelp"><h2>How to play</h2><p>Drag back anywhere on the table and release to shoot. A longer drag hits harder.</p><p>3D view: tap to aim, swipe sideways to swing the cue around the white, swipe up or down to tilt, pinch to zoom. Pull the cue bar to shoot.</p><p>UK billiards: reds against yellows, then the black. A foul gives your opponent two visits.</p><p>Scoring game: always hit the lowest mark first; then anything you pot scores. Balls 1–5 are worth 16–20. Hitting a higher ball first loses its marks. If you are blocked, you can offer your opponent the shot. With two shots, you only get the second if the first hits the right ball, and potting on the first still uses it up. Lead by more than what is left on the table to win.</p><p>8-ball: clear your group (solids or stripes), then pot the 8. Potting the cue ball or hitting the wrong ball first is a foul.</p><form method="dialog"><button>Got it</button></form></dialog>
 </section>
 <div id="poster" role="dialog" aria-label="Winner" hidden></div>
 <section id="play" hidden>
-<header><div><button id="back">Menu</button><span class="chip" id="p0"></span></div><div><span class="chip" id="p1"></span><button id="new">Restart</button></div></header>
+<header><div><button id="back">Menu</button><span class="chip" id="p0"></span></div><div><span class="chip" id="p1"></span><button id="cam" aria-label="3D view" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button id="new">Restart</button></div></header>
 <div id="foot"><div id="msg" aria-live="polite"></div><div id="ask"></div><button id="spinbtn" aria-label="Cue ball spin" hidden><i class="dot"></i></button></div>
 <div id="spinpad" hidden><div id="spinball"><i class="dot"></i></div><button>Done</button></div>
-<main><canvas id="c" aria-label="Billiards table"></canvas></main>
+<main><canvas id="c" aria-label="Billiards table"></canvas><canvas id="c3" aria-hidden="true" hidden></canvas></main>
 </section>
 <script>
 let ox=0,oy=0;
@@ -218,7 +222,7 @@ function reset(){version++;inHand=false;thinker=null;
     balls.push(ball(order[i++],560+col*17.5,200+(row-col/2)*20.2));
   if(mode==='uk')for(const b of balls)if(b.n&&b.n!==8){b.plain=true;b.col=b.n<8?[205,28,32]:[245,190,10]}
   turn=0;groups=null;score=0;combo=0;clock=90*60;think=0;strike=0;start=null;moving=over=false;aim=null;sinking=[];
-  say(control==='bar'?'Set your aim, then pull the cue bar to break':'Drag back and release to break');
+  say(barMode()?'Set your aim, then pull the cue bar to break':'Drag back and release to break');
   if(mode==='arcade')hud();
   if(mode==='score')say(target());
 }
@@ -238,6 +242,8 @@ function place(b,x,y){
 function scoreShot(){
   const hit=first===null?null:mark(first),won=potted.reduce((t,n)=>t+(n?mark(n):0),0);
   const scratch=!balls[0].on,foul=hit!==null&&hit!==before;
+  // first of two shots: the second is earned only by hitting the right ball
+  const first2=visits>1;
   if(opening&&hit!==before){
     const next=1-turn,name=who(turn).name;reset();turn=next;
     say(`${name} didn’t hit the 6 first, balls re-racked. ${target()}`);return;
@@ -251,15 +257,15 @@ function scoreShot(){
     pts[turn]-=cost;note=cost?`${who(turn).name} fouled, -${cost}. `:`${who(turn).name} missed, no marks lost. `;
     for(const b of balls)if(b.n&&potted.includes(b.n))place(b,...b.home);
     if(!balls[0].on)respot();
-    if(scratch&&visits>1){visits--;note=note.replace(who(turn).name+' ','')+'One more shot. '}
-    else{turn=1-turn;visits=1;noOffer=false}
+    turn=1-turn;visits=1;noOffer=false;
   }else{
     pts[turn]+=won;note=won?`+${won}. `:'';
     if(vsAI()&&turn===0){stats.points+=won;stats.balls+=potted.filter(n=>n).length;save()}
     if(scratch)respot();
-    if(!won||scratch){
-      if(visits>1){visits--;note+='One more shot. '}
-      else{turn=1-turn;noOffer=false}
+    if(first2&&hit!==null){visits--;note+='One more shot. '}
+    else if(first2||!won||scratch){
+      if(first2)note+=`${who(turn).name} missed the ball, turn passes. `;
+      turn=1-turn;visits=1;noOffer=false;
     }
   }
   const rest=onTable().reduce((t,b)=>t+mark(b.n),0),gap=Math.abs(pts[0]-pts[1]),lead=pts[0]>pts[1]?0:1;
@@ -392,10 +398,17 @@ function shoot(){
   potted=[];first=null;moving=true;
 }
 
-function point(e){
+// pointer position in canvas pixels, also when the screen is turned
+function local(e){
   const r=c.getBoundingClientRect(),rot=document.body.classList.contains('rot');
-  const x=rot?e.clientY-r.top:e.clientX-r.left,y=rot?r.right-e.clientX:e.clientY-r.top;
-  return [x/scale-ox-M,y/scale-oy-M];
+  return rot?[e.clientY-r.top,r.right-e.clientX]:[e.clientX-r.left,e.clientY-r.top];
+}
+function point(e){
+  const [x,y]=local(e);
+  if(!three)return [x/scale-ox-M,y/scale-oy-M];
+  if(!onPads)return unproject(x,y);
+  const k=padScale(),right=V.w-8-38*k;
+  return [x<V.w/2?(x-8)/k-66:(x-right)/k+822,(y-V.h/2)/k+200];
 }
 function orient(){
   const w=innerWidth,h=innerHeight,L=Math.max(w,h),S=Math.min(w,h),st=document.documentElement.style;
@@ -404,6 +417,7 @@ function orient(){
   fit();
 }
 let start,strike=0;
+const barMode=()=>three||control==='bar';
 const cloths={fast:[.992,.009,.85],normal:[.988,.015,1],slow:[.982,.028,1.25]};
 let cloth=cloths.normal,useSpin=false,spin={side:0,top:0},pad=null,control='drag',useWheel=false,wheel=0,turnLeft=0,wheelLeft=0;
 // the wheel's movement is spread over a few frames so it glides
@@ -427,8 +441,8 @@ c.onpointerdown=e=>{
   if(moving||over||strike||aiTurn())return;
   c.setPointerCapture(e.pointerId);
   if(inHand){const q=balls[0];if(Math.hypot(p[0]-q.x,p[1]-q.y)<30){held=true;return}tap=p[0]<=200?{p,x:e.clientX,y:e.clientY}:null}
-  if(control==='drag'){start=p;return}
-  if(p[0]<-18){if(aim)pad={power:true,y:p[1]}}
+  if(!barMode()){start=p;return}
+  if(p[0]<-4){if(aim)pad={power:true,y:p[1]}}
   else if(p[0]>W+18){if(useWheel&&aim)pad={y:p[1]}}
   else{
     // a touch on the cue stick behind the white swings the butt; anywhere else moves the aim line
@@ -446,7 +460,7 @@ c.onpointermove=e=>{
   if(pad&&aim){
     const p=point(e),dy=p[1]-pad.y;
     if(pad.table)aimAt(swing(p,pad.butt));
-    else if(pad.power)aim.len=Math.max(0,Math.min(160,dy));
+    else if(pad.power)aim.len=clamp(dy*160/240,0,160);
     else{turnLeft+=dy*.00025;wheelLeft+=dy;pad.y=p[1]}
     return;
   }
@@ -458,10 +472,10 @@ c.onpointerup=()=>{
   if(held){held=false;return}
   if(tap){const t=tap;tap=null;if(moveCue(...t.p)){aim=start=pad=null;return}}
   if(pad){if(pad.power&&aim){if(aim.len>=8)strike=6;else aim.len=0}pad=null;return}
-  if(start&&aim&&aim.len>=8)strike=6;else if(control==='drag')aim=null;
+  if(start&&aim&&aim.len>=8)strike=6;else if(!barMode())aim=null;
   start=null;
 };
-c.onpointercancel=()=>{held=false;tap=null;pad=start=null;if(!strike&&aim){if(control==='drag')aim=null;else aim.len=0}};
+c.onpointercancel=()=>{held=false;tap=null;pad=start=null;if(!strike&&aim){if(!barMode())aim=null;else aim.len=0}};
 
 function fit(){
   const m=c.parentNode,w=m.clientWidth,h=m.clientHeight,d=dpr();
@@ -478,7 +492,7 @@ function fit(){
   p.style.setProperty('--edge',(ox+M+48)*scale+'px');
   p.style.setProperty('--mid',(W/2-100)*scale+'px');
   p.style.fontSize=Math.max(11,Math.min(18,band*(tall?.15:.32)))+'px';
-  cacheTable();
+  if(three)c.width=c.height=still.width=still.height=1;else cacheTable();
 }
 function circle(x,y,r,f){g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
 function line(x1,y1,x2,y2,col,w){g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
@@ -519,12 +533,15 @@ function irons(){
   iron(middleIron,W/2,Y,1,1,0,42);iron(middleIron,W/2,Y+h,1,-1,0,42);
 }
 function controls(){
-  if(control!=='bar')return;
-  const pull=pad&&pad.power&&aim?aim.len*.3:0;
-  box(-60,110,38,180,6,'#2a1c16e0');
-  g.save();g.beginPath();g.rect(-60,110,38,180);g.clip();
-  box(-44,118+pull,6,8,1,'#cfe0ee');box(-44.5,126+pull,7,90,2,'#e8c27a');box(-45,216+pull,8,100,2,'#6e3214');
+  if(!barMode())return;
+  const pow=pad&&pad.power&&aim?aim.len/160:0,pull=pow*150;
+  box(-66,20,60,360,10,'#2a1c16e0');
+  g.save();g.beginPath();g.rect(-66,20,60,360);g.clip();
+  box(-41,32+pull,10,14,2,'#cfe0ee');box(-42,46+pull,12,180,3,'#e8c27a');box(-43,226+pull,14,200,3,'#6e3214');
   g.restore();
+  // strength gauge
+  box(-14,30,5,340,2,'#0006');
+  if(pow)box(-14,30,5,340*pow,2,`hsl(${110-110*pow} 90% 60%)`);
   if(!useWheel)return;
   box(822,110,38,180,12,shade(0,110,0,290,'#050505','#bbb','#050505'));
   for(let i=0;i<22;i++){const y=114+(((i*8+wheel)%176)+176)%176;line(824,y,832,y,'#000a',1.5);line(850,y,858,y,'#000a',1.5)}
@@ -570,6 +587,7 @@ function cacheTable(){
   g=live;version++;
 }
 function draw(){
+  if(three){draw3();return}
   const k=scale*dpr();
   g.setTransform(1,0,0,1,0,0);g.drawImage(still,0,0);
   g.setTransform(k,0,0,k,0,0);g.translate(ox+M,oy+M);
@@ -624,13 +642,15 @@ function guide(){
     arrow(p.x,p.y,p.wall.vx/n,p.wall.vy/n,50,'#fff9');
   }
 }
+function powerRing(){
+  const q=balls[0],pow=Math.min(aim.len,160)/160;
+  g.strokeStyle=`hsl(${110-110*pow} 90% 60%)`;g.lineWidth=3;
+  g.beginPath();g.arc(q.x,q.y,R+5,-Math.PI/2,-Math.PI/2+pow*Math.PI*2);g.stroke();
+}
 function cue(){
   const q=balls[0],pow=Math.min(aim.len,160)/160;
   const gap=R+2+pow*60*(strike?(strike-1)/5:1);
-  if(!strike){
-    g.strokeStyle=`hsl(${110-110*pow} 90% 60%)`;g.lineWidth=3;
-    g.beginPath();g.arc(q.x,q.y,R+5,-Math.PI/2,-Math.PI/2+pow*Math.PI*2);g.stroke();
-  }
+  if(!strike)powerRing();
   g.save();g.translate(q.x,q.y);g.rotate(Math.atan2(-aim.y,-aim.x));g.translate(gap,0);
   // piece of the tapered stick between distances a and b from the tip
   const part=(a,b,f,dy=0)=>{
@@ -645,6 +665,440 @@ function cue(){
   g.restore();
 }
 
+// ---- 3D view: a second renderer for the same game state; rules and physics are untouched ----
+// table space: x right, y towards the viewer, z up
+let three=false,V=null,onPads=false,tray=[];
+const c3=document.getElementById('c3'),RAIL=11;
+// view limits: tilt is measured from straight above, zoom 1 fits the table
+const TILT_MIN=.05,TILT_MAX=1.2,ZOOM_MIN=.5,ZOOM_MAX=3,DIST=1400;
+const view={yaw:0,tilt:.61,zoom:1,x:W/2,y:H/2,low:0};
+// near: behind the cue ball while aiming. far: whole table while the balls move
+const near={tilt:1.34,zoom:1},far={tilt:.61,zoom:1};
+// aiming: a low camera with a fixed wide lens. Zooming moves the camera, never the lens,
+// so the rack keeps looking far from the white. BACK is its distance at zoom 1.
+const BACK=230,LENS=.94,NEAR_ZOOM=[.32,1.4];
+const NEAR_TILT=[.85,1.42];
+const padScale=()=>V.h*.8/360;
+const canAim=()=>!moving&&!over&&!strike&&!ask&&!sinking.length&&!aiTurn();
+const behind=()=>!!aim&&!moving&&!sinking.length&&!ask&&!over&&balls[0].on;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function camera(x,y,z,tilt,yaw=view.yaw){
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt);
+  const right=[cy,sy,0],down=[-sy*ct,cy*ct,-st],fwd=[sy*st,-cy*st,-ct];
+  return {right,down,fwd,eye:[x-fwd[0]*DIST,y-fwd[1]*DIST,z-fwd[2]*DIST]};
+}
+function project(k,p){
+  const r=p.map((v,i)=>v-k.eye[i]),d=dot3(r,k.fwd);
+  return [dot3(r,k.right)/d,dot3(r,k.down)/d];
+}
+const hex=(h,a=1)=>{h=h.slice(1);if(h.length===3)h=[...h].map(q=>q+q).join('');return [...[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255),a]};
+const PROJ=`uniform vec4 fit;uniform vec3 eye,rt,dn,fw;
+vec4 proj(vec3 p){vec3 r=p-eye;float d=dot(r,fw);
+return vec4(fit.x*dot(r,rt)+fit.z*d,-(fit.y*dot(r,dn)+fit.w*d),1.004*d-20.,d);}`;
+function init3(){
+  const gl=c3.getContext('webgl',{alpha:false});if(!gl)return null;
+  const program=(vs,fs)=>{
+    const p=gl.createProgram();
+    for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,'precision mediump float;'+fs]]){
+      const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s);
+    }
+    gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+    return p;
+  };
+  const mesh=program(PROJ+`uniform mat3 model;uniform vec3 off;uniform vec2 screen;uniform float hud;attribute vec3 p;attribute vec2 t;attribute vec4 col;varying vec2 uv;varying vec4 k;varying vec3 at;
+    void main(){uv=t;k=col;vec3 w=model*p+off;at=vec3(w.xy,1.-hud);gl_Position=hud>.5?vec4(p.x*2./screen.x-1.,1.-p.y*2./screen.y,0.,1.):proj(w);}`,
+    `uniform sampler2D tex;uniform float useTex;varying vec2 uv;varying vec4 k;varying vec3 at;
+    void main(){vec4 c=k;if(useTex>.5){c*=texture2D(tex,uv);if(c.a<.02)discard;}
+    if(at.z>.5){vec2 a=(at.xy-vec2(220.,200.))/vec2(290.,250.),b=(at.xy-vec2(580.,200.))/vec2(290.,250.);
+    float L=exp(-dot(a,a))+exp(-dot(b,b));c.rgb*=vec3(.6,.6,.64)+L*vec3(.58,.56,.48);}
+    gl_FragColor=c;}`);
+  // same surface pattern and fixed light as paint()
+  const sphere=program(PROJ+`attribute vec3 p;uniform vec3 at;uniform float size;varying vec3 n,toEye;
+    void main(){n=p;vec3 w=at+p*size;toEye=eye-w;gl_Position=proj(w);}`,
+    `uniform mat3 m;uniform vec3 base;uniform float cueBall,plain,stripe,dark;uniform sampler2D tex;varying vec3 n,toEye;
+    void main(){vec3 N=normalize(n),l=N*m,c=base,white=vec3(.96,.95,.91);float ink=1.;
+    if(cueBall>.5){c=max(max(abs(l.x),abs(l.y)),abs(l.z))>.96?vec3(.78,.12,.12):white;}
+    else if(plain<.5&&abs(l.z)>.83){c=white;ink=texture2D(tex,(vec2(l.z>0.?l.x:-l.x,l.y)/.56+1.)*15.5/32.).r;}
+    else if(plain<.5&&stripe>.5&&abs(l.y)>.55)c=white;
+    vec3 V=normalize(toEye),M=reflect(-V,N);
+    vec3 A=normalize(vec3(-.35,-.3,.89)),B=normalize(vec3(.45,.25,.86));
+    float lit=.45+.6*max(0.,dot(N,A))+.25*max(0.,dot(N,B));
+    // sharp reflections of the two lamps, with a soft glow round them
+    float a=max(0.,dot(M,A)),b=max(0.,dot(M,B));
+    float shine=smoothstep(.945,.985,a)*1.1+smoothstep(.965,.992,b)*.75+pow(a,12.)*.22;
+    // the rim picks up the room above and the cloth below
+    float rim=pow(1.-max(0.,dot(N,V)),3.);
+    vec3 glow=mix(vec3(.05,.3,.27),vec3(.75,.78,.85),smoothstep(-.2,.6,M.z))*rim*.7;
+    gl_FragColor=vec4((c*ink*lit+glow+shine)*(1.-dark),1.);}`);
+  const buffer=(data,type=gl.ARRAY_BUFFER,use=gl.STATIC_DRAW)=>{const b=gl.createBuffer();gl.bindBuffer(type,b);gl.bufferData(type,data,use);return b};
+  const texture=(src,wrap=gl.CLAMP_TO_EDGE)=>{
+    const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+    for(const [k,v] of [[gl.TEXTURE_WRAP_S,wrap],[gl.TEXTURE_WRAP_T,wrap],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    if(src)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+    return t;
+  };
+  const mipped=t=>{gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);return t};
+  // vertices are x,y,z,u,v,r,g,b,a
+  const vert=(a,p,col,u=0,v=0)=>a.push(...p,u,v,...col);
+  const quad=(a,p,col,uv=[[0,0],[0,0],[0,0],[0,0]])=>{for(const i of [0,1,2,0,2,3])vert(a,p[i],col,...uv[i])};
+  const solid=a=>({buf:buffer(new Float32Array(a)),n:a.length/9,data:a});
+
+  // the table's own 2D artwork becomes the texture
+  const art=document.createElement('canvas'),TW=W+2*M,TH=H+2*M,live=g;
+  art.width=TW*2;art.height=TH*2;g=art.getContext('2d');g.scale(2,2);g.translate(M,M);table();irons();g=live;
+  const uvOf=(x,y)=>[(x+M)/TW,(y+M)/TH];
+
+  // bed and rails as one height map: raised wood, flat cloth, real pocket holes
+  const holes=[[-5,-5],[W/2,-26],[W+5,-5],[-5,H+5],[W/2,H+26],[W+5,H+5]];
+  const steps=(len,marks)=>{
+    const a=[-M],stops=[-14.6,-14,len+14,len+14.6,len+M];
+    while(a[a.length-1]<len+M){
+      const v=a[a.length-1],next=v+(marks.some(m=>Math.abs(v-m)<36)?3:12);
+      a.push(Math.min(next,stops.find(e=>e>v+.01)));
+    }
+    return a;
+  };
+  const xs=steps(W,[-5,W/2,W+5]),ys=steps(H,[-26,-5,H+5,H+26]),bed=[],idx=[];
+  for(const y of ys)for(const x of xs){
+    const hole=holes.some(([a,b])=>Math.hypot(x-a,y-b)<26),rail=x<-14.3||x>W+14.3||y<-14.3||y>H+14.3;
+    const s=hole?.35:1;
+    vert(bed,[x,y,hole?-30:rail?RAIL:0],[s,s,s,1],...uvOf(x,y));
+  }
+  for(let j=0,n=xs.length;j<ys.length-1;j++)for(let i=0;i<n-1;i++){const a=j*n+i;idx.push(a,a+1,a+n,a+1,a+n+1,a+n)}
+  const index=buffer(new Uint16Array(idx),gl.ELEMENT_ARRAY_BUFFER);
+
+  // wooden sides, cushions and four legs
+  const wood=[],edge=[];
+  for(const [cx,cy,from] of [[W+M-30,H+M-30,0],[-M+30,H+M-30,1],[-M+30,-M+30,2],[W+M-30,-M+30,3]])
+    for(let i=0;i<=6;i++){const a=(from+i/6)*Math.PI/2;edge.push([cx+30*Math.cos(a),cy+30*Math.sin(a)])}
+  edge.forEach((p,i)=>{const q=edge[(i+1)%edge.length];quad(wood,[[...p,RAIL],[...q,RAIL],[...q,-42],[...p,-42]],hex(Math.abs(p[1]-q[1])<1?'#3b1a08':'#2a1206'))});
+  for(const x of [-30,W-10])for(const y of [-30,H-10]){
+    const o=[[x,y],[x+40,y],[x+40,y+40],[x,y+40]];
+    o.forEach((p,i)=>{const q=o[(i+1)%4];quad(wood,[[...p,-42],[...q,-42],[...q,-130],[...p,-130]],hex(i%2?'#1d0c04':'#2a1206'))});
+  }
+  // in 2D the pocket irons are painted over the cushion ends; here the ends are trimmed back
+  const MOUTH=31;
+  cushions.forEach((shape,k)=>{
+    const alongY=k>3,cush=shape.map(([x,y])=>{
+      for(const [hx,hy] of holes){
+        if(Math.hypot(x-hx,y-hy)>=MOUTH)continue;
+        if(alongY)y=hy+(hy<H/2?1:-1)*Math.sqrt(MOUTH**2-(x-hx)**2);
+        else x=hx+(shape[7][0]>hx?1:-1)*Math.sqrt(MOUTH**2-(y-hy)**2);
+      }
+      return [x,y];
+    });
+    for(let i=1;i<cush.length-1;i++)for(const p of [cush[0],cush[i],cush[i+1]])vert(wood,[...p,RAIL+.2],hex('#11706c'));
+    for(let i=1;i<=cush.length;i++){const a=cush[i-1],b=cush[i%cush.length];quad(wood,[[...a,RAIL+.2],[...b,RAIL+.2],[...b,0],[...a,0]],hex('#0a4b4a'))}
+  });
+  // cabinet under the bed
+  const block=(x0,y0,x1,y1,z0,z1,col)=>{
+    const o=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+    o.forEach((p,i)=>{const q=o[(i+1)%4];quad(wood,[[...p,z1],[...q,z1],[...q,z0],[...p,z0]],hex(col).map((v,j)=>j<3&&i%2?v*.7:v))});
+    quad(wood,o.map(p=>[...p,z0]),hex('#160903'));
+  };
+  block(-46,-46,W+46,H+46,-96,-42,'#3b1a08');
+  block(-48,-48,W+48,H+48,-52,-46,'#b87616');
+  block(225,H+46,575,H+86,-96,-90,'#2a1206');
+  quad(wood,[[225,H+46],[575,H+46],[575,H+86],[225,H+86]].map(p=>[...p,-90]),hex('#3a0d14'));
+  for(const x of [225,572]){block(x,H+83,x+3,H+86,-90,-52,'#d99a22');block(x,H+46,x+3,H+86,-55,-52,'#d99a22')}
+  block(225,H+83,575,H+86,-55,-52,'#d99a22');
+  const glass=[],pane=(p,a)=>quad(glass,p,[.75,.9,1,a]);
+  pane([[228,H+85,-55],[572,H+85,-55],[572,H+85,-90],[228,H+85,-90]],.12);
+  pane([[228,H+46,-53],[572,H+46,-53],[572,H+85,-53],[228,H+85,-53]],.1);
+  for(const x of [226,574])pane([[x,H+46,-55],[x,H+85,-55],[x,H+85,-90],[x,H+46,-90]],.14);
+  pane([[250,H+85.5,-55],[272,H+85.5,-55],[254,H+85.5,-90],[232,H+85.5,-90]],.22);
+  // six turned legs with brass collars and feet: [height, radius]
+  const leg=[[-96,34],[-112,34],[-118,23],[-140,31],[-232,17],[-244,24],[-258,16],[-268,23],[-280,23]];
+  for(const x of [-8,W/2,W+8])for(const y of [-8,H+8])
+    for(let j=1;j<leg.length;j++)for(let i=0;i<16;i++){
+      const at=([z,r],n)=>[x+r*Math.cos(n*Math.PI/8),y+r*Math.sin(n*Math.PI/8),z];
+      const lit=.65+.45*Math.max(0,Math.cos((i+.5)*Math.PI/8-2));
+      quad(wood,[at(leg[j-1],i),at(leg[j-1],i+1),at(leg[j],i+1),at(leg[j],i)],hex(j===2||j>6?'#c98c1e':'#4a2109').map((v,k)=>k<3?v*lit:v));
+    }
+  const floor=[],shadow=[],far=3000;
+  const corners=[[-far,-far],[W+far,-far],[W+far,H+far],[-far,H+far]];
+  quad(floor,corners.map(p=>[...p,-280]),[1,1,1,1],corners.map(([x,y])=>[x/64,y/64]));
+  for(let i=0;i<5;i++){const d=20+i*22;quad(shadow,[[-d-40,-d-40],[W+d+40,-d-40],[W+d+40,H+d+40],[-d-40,H+d+40]].map(p=>[...p,-279+i*.2]),[0,0,0,.12])}
+
+  // cue stick: tapered tube along +x from the tip, butt raised to clear the rail
+  const stick=[];
+  for(const [a,b,col] of [[0,4,'#3a78c2'],[4,11,'#f4efe2'],[11,160,'#dfb273'],[160,162,'#d9b45b'],[162,172,'#2a1710'],[172,225,'#1d1d22'],[225,227,'#d9b45b'],[227,254,'#6e2f1c'],[254,260,'#111']])
+    for(let i=0;i<12;i++){
+      const at=(v,k)=>{const t=k/12*Math.PI*2,r=2+v/260*3;return [v,r*Math.cos(t),r*Math.sin(t)]};
+      const lit=.65+.35*Math.sin((i+.5)/12*Math.PI*2),cc=hex(col).map((v,k)=>k<3?v*lit:v);
+      quad(stick,[at(a,i),at(b,i),at(b,i+1),at(a,i+1)],cc);
+      if(b===260)for(const p of [[260,0,0],at(260,i),at(260,i+1)])vert(stick,p,cc);
+    }
+  const disc=[];
+  for(let i=0;i<20;i++)for(const a of [null,i,i+1])vert(disc,a===null?[0,0,0]:[R*Math.cos(a*Math.PI/10),R*Math.sin(a*Math.PI/10),0],[0,0,0,.28]);
+
+  const ballData=[],NU=28,NV=18,at=(i,j)=>{const a=i/NU*2*Math.PI,b=j/NV*Math.PI;return [Math.sin(b)*Math.cos(a),Math.sin(b)*Math.sin(a),Math.cos(b)]};
+  for(let i=0;i<NU;i++)for(let j=0;j<NV;j++)for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])ballData.push(...at(i+a,j+b));
+
+  return {gl,mesh,sphere,index,nIdx:idx.length,bed:buffer(new Float32Array(bed)),wood:solid(wood),floor:solid(floor),shadow:solid(shadow),glass:solid(glass),pen:buffer(new Float32Array(0),gl.ARRAY_BUFFER,gl.DYNAMIC_DRAW),
+    stick:solid(stick),disc:solid(disc),
+    ball:buffer(new Float32Array(ballData)),nBall:ballData.length/3,artTex:texture(art),
+    carpet:mipped(texture(carpetTile(),gl.REPEAT)),labels:new WeakMap(),texture,s:1,tx:0,ty:0,w:1,h:1};
+}
+// place the camera and fit the lens to the canvas
+function aim3(){
+  const w=c3.parentNode.clientWidth,h=c3.parentNode.clientHeight,d=dpr();
+  if(c3.width!==Math.round(w*d)||c3.height!==Math.round(h*d)){c3.width=Math.round(w*d);c3.height=Math.round(h*d)}
+  // the whole table, as seen while the balls roll
+  const zoom=far.zoom,out=clamp((1-zoom)/(1-ZOOM_MIN),0,1),tilt=Math.min(TILT_MAX,far.tilt+.4*out);
+  const whole=camera(W/2,H/2,0,tilt);
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const x of [-M,W+M])for(const y of [-M,H+M])for(const z of [RAIL,-42]){
+    const [u,v]=project(whole,[x,y,z]);
+    x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);
+  }
+  const s=Math.min((w-8)/(x1-x0),(h-8)/(y1-y0))*zoom,cam=camera(W/2,H/2,-130*out,tilt);
+  let top=1e9;
+  for(const x of [-M,W+M])for(const y of [-M,H+M])top=Math.min(top,project(cam,[x,y,RAIL])[1]);
+  const ty=h/2+clamp((tilt-.61)/(TILT_MAX-.61),0,1)*clamp(h*.14-(h/2+s*top),0,h*.36);
+
+  // behind the white: the camera looks slightly down, with the ball a little below the middle
+  const back=BACK/view.zoom,up=back*Math.tan(Math.PI/2-view.tilt+.154),near=camera(0,0,0,view.tilt);
+  near.eye=[view.x-Math.sin(view.yaw)*back,view.y+Math.cos(view.yaw)*back,R+up];
+
+  // glide between the two
+  const t=view.low,mix=(a,b)=>a+(b-a)*t,unit=v=>{const n=Math.hypot(...v);return v.map(i=>i/n)};
+  V.cam={};
+  for(const k of ['eye','right','down','fwd']){const v=cam[k].map((a,i)=>mix(a,near[k][i]));V.cam[k]=k==='eye'?v:unit(v)}
+  V.s=mix(s,h*LENS);V.tx=w/2;V.ty=mix(ty,h/2);V.w=w;V.h=h;
+}
+// screen point back to the table, at the height of the ball centres
+function unproject(sx,sy){
+  const u=(sx-V.tx)/V.s,v=(sy-V.ty)/V.s,{eye,right,down,fwd}=V.cam;
+  const dir=fwd.map((f,i)=>f+u*right[i]+v*down[i]),t=(R-eye[2])/Math.min(-.02,dir[2]);
+  return [eye[0]+t*dir[0],eye[1]+t*dir[1]];
+}
+function draw3(){
+  aim3();
+  const {gl}=V,fit=[2*V.s/V.w,2*V.s/V.h,2*V.tx/V.w-1,2*V.ty/V.h-1];
+  const U=(p,n)=>gl.getUniformLocation(p,n);
+  const use=p=>{
+    gl.useProgram(p);gl.uniform4fv(U(p,'fit'),fit);for(const [n,v] of [['eye','eye'],['rt','right'],['dn','down'],['fw','fwd']])gl.uniform3fv(U(p,n),V.cam[v]);
+    for(let i=0;i<3;i++)gl.disableVertexAttribArray(i);
+  };
+  const attr=(p,name,size,stride,off)=>{const a=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,stride,off)};
+  const bind=(buf,tex)=>{
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    attr(V.mesh,'p',3,36,0);attr(V.mesh,'t',2,36,12);attr(V.mesh,'col',4,36,20);
+    gl.uniform1f(U(V.mesh,'useTex'),tex?1:0);if(tex)gl.bindTexture(gl.TEXTURE_2D,tex);
+  };
+  const place=(m=[1,0,0,0,1,0,0,0,1],x=0,y=0,z=0,hud=0)=>{
+    gl.uniformMatrix3fv(U(V.mesh,'model'),false,m);gl.uniform3f(U(V.mesh,'off'),x,y,z);
+    gl.uniform1f(U(V.mesh,'hud'),hud);gl.uniform2f(U(V.mesh,'screen'),V.w,V.h);
+  };
+  // draw what the 2D helpers traced, as triangles
+  const traced=(paint,map)=>{
+    const out=[],live=g;g=pen(out,map);paint();g=live;
+    if(!out.length)return;
+    gl.bindBuffer(gl.ARRAY_BUFFER,V.pen);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.DYNAMIC_DRAW);
+    render({buf:V.pen,n:out.length/9});
+  };
+  const render=(o,tex)=>{bind(o.buf,tex);gl.drawArrays(gl.TRIANGLES,0,o.n)};
+  gl.viewport(0,0,c3.width,c3.height);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.BLEND);
+  gl.clearColor(.1,.04,.06,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  use(V.mesh);place();
+  render(V.floor,V.carpet);
+  gl.enable(gl.BLEND);gl.depthMask(false);render(V.shadow);gl.depthMask(true);gl.disable(gl.BLEND);
+  render(V.wood);
+  bind(V.bed,V.artTex);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,V.index);gl.drawElements(gl.TRIANGLES,V.nIdx,gl.UNSIGNED_SHORT,0);
+  gl.enable(gl.BLEND);
+  for(const b of balls)if(b.on){place(undefined,b.x+3,b.y+3,.3);render(V.disc);place([1.5,0,0,0,1.5,0,0,0,1],b.x+4,b.y+4,.25);render(V.disc)}
+  gl.disable(gl.BLEND);
+
+  use(V.sphere);
+  const P=V.sphere;
+  gl.bindBuffer(gl.ARRAY_BUFFER,V.ball);attr(P,'p',3,12,0);
+  const sphere=(b,x,y,z,dark)=>{
+    let tex=V.labels.get(b.label);
+    if(!tex){tex=V.texture();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,32,32,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(b.label.buffer));V.labels.set(b.label,tex)}
+    gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.uniformMatrix3fv(U(P,'m'),false,b.m.flat());
+    gl.uniform3fv(U(P,'base'),(b.col||rgb[b.n>8?b.n-8:b.n]).map(v=>v/255));
+    gl.uniform1f(U(P,'cueBall'),b.n?0:1);gl.uniform1f(U(P,'plain'),b.plain?1:0);gl.uniform1f(U(P,'stripe'),b.n>8?1:0);
+    gl.uniform1f(U(P,'dark'),dark);gl.uniform3f(U(P,'at'),x,y,z);gl.uniform1f(U(P,'size'),R);
+    gl.drawArrays(gl.TRIANGLES,0,V.nBall);
+  };
+  for(const b of balls)if(b.on)sphere(b,b.x,b.y,R,0);
+  for(const q of sinking){const d=Math.min(1,q.z);sphere(q.b,q.x,q.y,R-30*d,.8*d)}
+  // potted balls line up in the holder, in the order they went down, numbers facing out
+  tray=tray.filter(b=>balls.includes(b)&&!b.on);
+  for(const b of balls)if(b.n&&!b.on&&!tray.includes(b)&&!sinking.some(q=>q.b===b))tray.push(b);
+  tray.forEach((b,i)=>sphere({...b,m:[[1,0,0],[0,.57,-.82],[0,.82,.57]]},242+i*22.5,H+73,-90+R,0));
+
+  // aim guide, power ring, cue and cue-bar controls, all in WebGL
+  const q=balls[0],aiming=aim&&!moving;
+  use(V.mesh);place();gl.enable(gl.BLEND);gl.depthMask(false);
+  if(aiming)traced(()=>{if(showGuide&&!strike&&!aiTurn())guide();if(!strike)powerRing()},(x,y)=>[x,y,RAIL+.5]);
+  render(V.glass);
+  gl.depthMask(true);
+  if(aiming){
+    gl.disable(gl.BLEND);
+    const gap=R+2+Math.min(aim.len,160)/160*60*(strike?(strike-1)/5:1);
+    place([-aim.x,-aim.y,.14,-aim.y*1.7,aim.x*1.7,0,0,0,1.7],q.x-aim.x*gap,q.y-aim.y*gap,R+gap*.14);render(V.stick);
+  }
+  // bar and wheel sit against the screen edges
+  gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);place(undefined,0,0,0,1);
+  const k=padScale();
+  traced(controls,(x,y)=>[x<W/2?8+(x+66)*k:V.w-8-38*k+(x-822)*k,V.h/2+(y-200)*k,0]);
+  gl.disable(gl.BLEND);
+}
+// the few canvas calls the guide and cue bar use, turned into coloured triangles
+const inks=new Map();
+function ink(s){
+  let v=inks.get(s);
+  if(v)return v;
+  if(s[0]==='#')v=s.length<6?[...s.slice(1)].map(q=>parseInt(q+q,16)/255):s.slice(1).match(/../g).map(q=>parseInt(q,16)/255);
+  else{const [h,S,L]=s.match(/[\d.]+/g).map(Number),a=S/100*Math.min(L/100,1-L/100);v=[0,8,4].map(n=>{const t=(n+h/30)%12;return L/100-a*Math.max(-1,Math.min(t-3,9-t,1))})}
+  if(v.length<4)v.push(1);
+  if(inks.size>500)inks.clear();
+  inks.set(s,v);return v;
+}
+function pen(out,map){
+  let path=[],dash=[],clip=null;
+  const put=(x,y,c)=>{if(clip){x=clamp(x,clip[0],clip[2]);y=clamp(y,clip[1],clip[3])}out.push(...map(x,y),0,0,...c)};
+  const tri=(a,b,d,ca,cb=ca,cd=ca)=>{put(...a,ca);put(...b,cb);put(...d,cd)};
+  return {lineWidth:1,fillStyle:'#000',strokeStyle:'#000',
+    beginPath(){path=[]},moveTo(x,y){path.push([[x,y]])},
+    lineTo(x,y){if(path.length)path[path.length-1].push([x,y]);else this.moveTo(x,y)},
+    arc(x,y,r,a,b){const sweep=Math.min(b-a,Math.PI*2);path.push(Array.from({length:25},(_,i)=>[x+r*Math.cos(a+sweep*i/24),y+r*Math.sin(a+sweep*i/24)]))},
+    rect(x,y,w,h){path.push([[x,y],[x+w,y],[x+w,y+h],[x,y+h]])},
+    roundRect(x,y,w,h){this.rect(x,y,w,h)},
+    save(){},restore(){clip=null},setLineDash(d){dash=d},
+    clip(){const p=path[0];clip=[...p[0],...p[2]]},
+    createLinearGradient(x1,y1,x2,y2){const stops=[];return {y1,y2,stops,addColorStop(o,c){stops.push([o,c])}}},
+    fill(){
+      const f=this.fillStyle;
+      for(const p of path){
+        if(!f.stops){for(let i=2;i<p.length;i++)tri(p[0],p[i-1],p[i],ink(f));continue}
+        for(let i=1;i<f.stops.length;i++){
+          const [o0,c0]=f.stops[i-1],[o1,c1]=f.stops[i],a=f.y1+(f.y2-f.y1)*o0,b=f.y1+(f.y2-f.y1)*o1,l=p[0][0],r=p[1][0];
+          tri([l,a],[r,a],[r,b],ink(c0),ink(c0),ink(c1));tri([l,a],[r,b],[l,b],ink(c0),ink(c1),ink(c1));
+        }
+      }
+    },
+    stroke(){
+      const c=ink(this.strokeStyle),half=this.lineWidth/2,[on,gapLen]=dash.length?dash:[1e9,0];
+      for(const p of path)for(let i=1;i<p.length;i++){
+        const [x,y]=p[i-1],len=Math.hypot(p[i][0]-x,p[i][1]-y);
+        if(!len)continue;
+        const ux=(p[i][0]-x)/len,uy=(p[i][1]-y)/len,nx=-uy*half,ny=ux*half;
+        for(let d=0;d<len;d+=on+gapLen){
+          const e=Math.min(len,d+on),a=[x+ux*d,y+uy*d],b=[x+ux*e,y+uy*e];
+          const A=[a[0]+nx,a[1]+ny],B=[b[0]+nx,b[1]+ny],C=[b[0]-nx,b[1]-ny],D=[a[0]-nx,a[1]-ny];
+          tri(A,B,C,c);tri(A,C,D,c);
+        }
+      }
+    }};
+}
+function setView(on){
+  if(on&&!V){try{V=init3()}catch(e){console.error(e)}if(!V){document.getElementById('cam').hidden=true;return}}
+  three=on;c3.hidden=!on;c.style.opacity=on?0:1;
+  document.getElementById('cam').setAttribute('aria-pressed',on);
+  document.getElementById('play').classList.toggle('three',on);
+  // rebuild the 2D canvas when coming back, free it while 3D is showing
+  size='';refit();
+  if(on){Object.assign(view,{yaw:0,tilt:near.tilt,zoom:near.zoom,x:balls[0].x,y:balls[0].y,low:0});aim3()}
+  else if(control==='drag'&&!strike&&!aiTurn())aim=null;
+  const words=['Drag back and release to break','Set your aim, then pull the cue bar to break'];
+  msg.textContent=msg.textContent.replace(words[barMode()?0:1],words[barMode()?1:0]);
+  shown='';
+}
+document.getElementById('cam').onclick=()=>setView(!three);
+c3.addEventListener('webglcontextlost',e=>{e.preventDefault();setView(false);V=null});
+
+// two fingers: pinch to zoom, twist or slide to turn, slide up and down to tilt.
+// one finger on the wood or carpet (or right mouse button) turns and tilts the view
+const play1={down:c.onpointerdown,move:c.onpointermove,up:c.onpointerup,cancel:c.onpointercancel};
+const fingers=new Map();let orbiting=false;
+const redraw=()=>{aim3();shown=''};
+function follow(){
+  const q=balls[0];
+  if(held)return;
+  // a new turn: face the nearest ball. The AI lines up like this too before it decides
+  if(!aim&&!moving&&!over&&!strike&&!ask&&!sinking.length&&q.on){
+    const d=b=>Math.hypot(b.x-q.x,b.y-q.y),t=balls.filter(b=>b.n&&b.on).sort((a,b)=>d(a)-d(b))[0];
+    if(t&&d(t))aim={x:(t.x-q.x)/d(t),y:(t.y-q.y)/d(t),len:0};
+  }
+  // the camera stays where you aimed until the balls stop, then moves to the next aim
+  const lined=behind(),to={tilt:near.tilt,zoom:near.zoom,low:ask||over?0:1};
+  if(lined){to.x=q.x;to.y=q.y;if(view.low<.01){view.x=q.x;view.y=q.y}}
+  let changed=false;
+  const ease=(k,d,rate)=>{if(!d)return;view[k]+=Math.abs(d)<.001?d:d*rate;changed=true};
+  for(const k in to)ease(k,to[k]-view[k],k==='x'||k==='y'?.07:.1);
+  // slower on the AI's turn, so you can watch it line up
+  if(lined){const d=Math.atan2(aim.x,-aim.y)-view.yaw;ease('yaw',Math.atan2(Math.sin(d),Math.cos(d)),aiTurn()?.06:.14)}
+  if(changed)redraw();
+}
+// turning while aiming swings the cue around the white, and the camera goes with it
+function rotate(a){
+  if(!behind()){view.yaw+=a;redraw()}
+  else if(canAim()){const b=Math.atan2(aim.y,aim.x)+a;aim.x=Math.cos(b);aim.y=Math.sin(b)}
+}
+function zoomBy(f,spin=0){const m=ask||over?far:near;m.zoom=clamp(m.zoom*f,...(m===near?NEAR_ZOOM:[ZOOM_MIN,ZOOM_MAX]));rotate(-spin)}
+const turn3=(dx,dy)=>{const m=ask||over?far:near;m.tilt=clamp(m.tilt-dy*(m===near?.003:.005),...(m===near?NEAR_TILT:[TILT_MIN,TILT_MAX]));rotate(dx*.004)};
+const pair=()=>{const [a,b]=[...fingers.values()];return {mid:[(a[0]+b[0])/2,(a[1]+b[1])/2],d:Math.hypot(b[0]-a[0],b[1]-a[1]),a:Math.atan2(b[1]-a[1],b[0]-a[0])}};
+let swipe=null;
+c.onpointerdown=e=>{
+  if(!three)return play1.down(e);
+  if(e.isPrimary){fingers.clear();orbiting=false;onPads=false;swipe=null}
+  // while the cue bar or wheel is held, other touches are ignored
+  else if(onPads)return;
+  fingers.set(e.pointerId,local(e));c.setPointerCapture(e.pointerId);
+  if(fingers.size===1){
+    onPads=true;const [u,v]=point(e);
+    onPads=v>5&&v<395&&(u<-2||(useWheel&&u>816&&u<866));
+    if(onPads)return play1.down(e);
+    if(ask)return play1.down(e);
+    const [x,y]=point(e),q=balls[0];
+    // dragging the white when it is in hand
+    if(inHand&&canAim()&&Math.hypot(x-q.x,y-q.y)<30)return play1.down(e);
+    swipe={from:local(e),moved:e.button===2};
+  }else if(!orbiting){
+    // a second finger means the view
+    orbiting=true;swipe=null;play1.cancel();
+  }
+};
+c.onpointermove=e=>{
+  if(!three)return play1.move(e);
+  const was=fingers.get(e.pointerId);
+  if(!was)return;
+  if(fingers.size<2){
+    const now=local(e);
+    if(swipe){
+      if(!swipe.moved&&Math.hypot(now[0]-swipe.from[0],now[1]-swipe.from[1])<10)return;
+      swipe.moved=true;turn3(now[0]-was[0],now[1]-was[1]);
+    }else if(!orbiting)play1.move(e);
+    fingers.set(e.pointerId,now);
+    return;
+  }
+  const p=pair();fingers.set(e.pointerId,local(e));const q=pair();
+  zoomBy(p.d>10?q.d/p.d:1,Math.atan2(Math.sin(q.a-p.a),Math.cos(q.a-p.a)));
+  turn3(q.mid[0]-p.mid[0],q.mid[1]-p.mid[1]);
+};
+function tapAim(e){
+  const [x,y]=unproject(...local(e));
+  if(!canAim()||x<-14||x>W+14||y<-14||y>H+14)return;
+  // ball in hand: a tap behind the line places the white
+  if(inHand&&x<=200&&moveCue(x,y))aim=null;else aimAt([x,y]);
+}
+for(const [name,fn] of [['onpointerup','up'],['onpointercancel','cancel']])c[name]=e=>{
+  if(!three)return play1[fn](e);
+  if(!fingers.delete(e.pointerId))return;
+  if(swipe){if(fn==='up'&&!swipe.moved)tapAim(e);swipe=null}
+  else if(!orbiting)play1[fn](e);
+  if(!fingers.size)onPads=false;
+};
+c.onwheel=e=>{if(!three)return;e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0015))};
+c.oncontextmenu=e=>{if(three)e.preventDefault()};
+
 let last=0,acc=0;
 function loop(t){
   requestAnimationFrame(loop); // first, so one error cannot stop the game
@@ -654,6 +1108,7 @@ function loop(t){
     acc-=1000/60;
     if(play.hidden)continue;
     glide();
+    if(three)follow();
     if(mode==='arcade'&&!over){
       if(clock>0){if(!(--clock%60))hud()}
       else if(!moving&&!strike){over=true;aim=start=null;hud()}
@@ -667,15 +1122,17 @@ function loop(t){
       continue}
     if(aiTurn()&&!moving&&!over&&!strike){
       if(!think&&!thinker){
+        // a look at the table before deciding
+        if(three&&wait<75){wait++;continue}
         if(inHand)placeAI();
         if(aiRank()>100&&blocked()){thinker=kickTurn();continue}
-        if(canOffer()){choose('offer');continue}
+        if(canOffer()){wait=0;choose('offer');continue}
       }
-      if(thinker){if(runThinker()){thinker=null;think=30}continue}
+      if(thinker){if(runThinker()){thinker=null;think=aiPause()}continue}
       if(!think){
         const full=mode!=='score'&&balls.filter(b=>b.on).length===16;
         if(aiRank()>150&&!full){thinker=think150();continue}
-        aiAim();think=60}else if(!--think)strike=6;
+        aiAim();think=aiPause()}else if(!--think){strike=6;wait=0}
     }
     if(strike&&!--strike){shoot();aim=null}
     if(!moving)continue;
@@ -939,6 +1396,8 @@ function* kickTurn(){
 }
 function report(e){console.error(e);$('msg').textContent='Error: '+(e&&e.message||e)}
 addEventListener('error',e=>report(e.error||e.message));
+// frames between the AI settling on a shot and playing it
+const aiPause=()=>three?170:75;
 function runThinker(){
   if(!$('msg').textContent.startsWith('Error'))$('msg').textContent=`${who(turn).name} is thinking…`;
   try{return thinker.next().done}
@@ -1037,16 +1496,6 @@ menu();reset();orient();requestAnimationFrame(loop);
 </script>
 <script>
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-</script>
-<script>
-addEventListener('pointerup', async () => {
-  if (!matchMedia('(pointer: coarse) and (orientation: portrait)').matches) return;
-  try {
-    if (!document.fullscreenElement)
-      await document.documentElement.requestFullscreen();
-    await screen.orientation.lock('landscape');
-  } catch (e) { console.warn('Landscape lock failed:', e); }
-});
 </script>
 </body>
 </html>
