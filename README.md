@@ -11,6 +11,8 @@ npm run build
 
 The built PWA is written to `www/`. Serve that directory over HTTPS (or localhost) to test browser installation and offline behavior.
 
+The Android package is configured for API 36 (Android 16), with a minimum supported API level of 26 (Android 8.0).
+
 ## Create and sync the Android project
 
 Install Android Studio and the Android SDK, then run:
